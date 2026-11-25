@@ -32,6 +32,11 @@ export async function runFake(job: WorkerJob, tools: ToolBox): Promise<{ summary
   } else {
     await tools.call('set_progress', { stage: 'writing_code', phrase: variant === 'city' ? 'Building the street' : variant === 'mars-jump' ? 'Making jumps bigger' : 'Adding Mars' });
     await must('write_file', { path: 'src/main.js', content: main });
+    // The fixture's other modules (art, etc.).
+    for (const f of fs.readdirSync(path.join(job.fixtureDir, 'src'))) {
+      if (f === 'main.js' || f === 'config.js' || !f.endsWith('.js')) continue;
+      await must('write_file', { path: `src/${f}`, content: fs.readFileSync(path.join(job.fixtureDir, 'src', f), 'utf8') });
+    }
     await pause(d);
     if (variant !== 'mars-jump') await tools.call('set_progress', { stage: 'writing_code', phrase: 'Adding zombies' });
     const cfg = { ...variants[variant] };

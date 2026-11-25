@@ -50,7 +50,8 @@ export async function runCapture(): Promise<void> {
       for (let i = 0; i < 20; i++) await inst.request('snapshot', undefined, 8000);
       const url = await inst.request<string>('snapshot', undefined, 8000);
       fs.writeFileSync(path.join(out, `${p.name}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
-      console.log(`captured ${p.name}`);
+      const stats = await w.webContents.executeJavaScript('JSON.stringify(globalThis.__gwStats || null)', true).catch(() => 'null');
+      console.log(`captured ${p.name} ${stats}`);
     }
   } catch (e) {
     console.log(`CAPTURE FAILED ${(e as Error).message}; console: ${inst.consoleErrors.join(' | ')}`);

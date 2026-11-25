@@ -76,16 +76,32 @@ gw.event('hurt' | 'pickup' | 'level_start' | 'level_clear' | 'unlock' | 'defeat'
 
 ## Kit helpers (`./gw-kit.js`)
 
-`createRenderer({ background, fog })` → `{ renderer, scene, camera, canvas }` ·
-`addLights(scene, opts)` → `{ hemi, sun }` (move `sun.position`/`sun.target` with the player) ·
-`mat(color, { rough, metal, emissive })` · `box(w, h, d, material, { radius })` ·
-`sphere(r, m)` · `cylinder(rt, rb, h, m)` · `capsule(r, len, m)` ·
-`createHighlighter(scene)` → `{ set(object3d|null), update(dt) }` ·
-`createHud()` → `{ set(levelName, health, max), banner(text, seconds), update(dt) }` ·
-`createSfx()` → `{ jump, hurt, pickup, win, bump }` ·
-`createParticles(scene)` → `{ puff(pos, color, n), update(dt) }` ·
-`followCamera(camera, { offset })` → `{ snap(pos), update(dt, pos) }` ·
-`pickObject(camera, ndcX, ndcY, Map<id, object3d>)`.
+Setup: `createRenderer({ background, fog, fov })` → `{ renderer, scene, camera, canvas }` ·
+`addLights(scene, { sky, ground, sun })` → `{ hemi, sun, follow(focus) }` (call `lights.follow(cam.focus)`
+every frame for crisp shadows around the player) · `followCamera(camera, { offset, aim })` →
+`{ focus, snap(pos), update(dt, pos) }` (3/4 view looking toward -z).
+
+Shapes (shared, cached geometry): `mat(color, { rough, metal, emissive, vertexColors, flat, unique })`
+(materials are shared; pass `unique: true` to animate one) · `box(w, h, d, m, { radius })` (exact outer
+size, rounded edges) · `sphere(r, m)` · `ellipsoid(w, h, d, m)` · `cylinder(rt, rb, h, m)` ·
+`capsule(r, len, m)` · `lathe([[r, y], ...], m)` · `roundedBoxGeometry(w, h, d, r)` · `seeded(n)` (repeatable
+random numbers) · `detailTexture({ base, patch, patch2, fleck, lines })` (soft seamless texture; set
+`.repeat` in metres).
+
+Performance: `createBatcher()` → `add(mesh or group)`, then `build(parent)` merges static scenery into one
+draw call per material (use it for buildings, rocks, lamps, trees; keep pickable or animated objects
+separate) · `mergeStatic(characterGroup)` merges a character's non-animated parts (keeps child groups
+named `leg`/`arm`) · `disposeLevel(root)` frees a level's geometry but keeps shared kit geometry.
+Target fewer than 450 draw calls in a busy frame.
+
+Look: `outline(group, { thickness })` adds navy contour lines (use on characters, after `mergeStatic`) ·
+`createHighlighter(scene)` → `{ set(object3d|null), update(dt) }` draws a cyan outline on the selected
+object; give an object `userData.highlightProxy = mesh` to outline one simple shape instead of every part,
+and `userData.onHighlight(on)` to light up details when selected · `PALETTE` (navy, cyan, gold, ...).
+
+HUD and feel: `createHud()` → `{ set(levelName, health, max), banner(text, seconds), update(dt) }` ·
+`createSfx()` → `{ jump, hurt, pickup, win, bump }` · `createParticles(scene)` → `{ puff(pos, color, n),
+update(dt) }` · `pickObject(camera, ndcX, ndcY, Map<id, object3d>)`.
 
 ## Look and feel
 

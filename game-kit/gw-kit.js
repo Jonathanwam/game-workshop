@@ -1,13 +1,25 @@
 // Game Workshop kit: small, trusted Three.js helpers for a readable, finished-feeling game.
 // Generated games may import it as './gw-kit.js'. Everything here is optional.
+//
+// Look: bright toy-like plastic, warm key light with a cool fill, soft grounded shadows, navy
+// contour outlines on characters, a cyan highlight shell for selected objects.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export function createRenderer({ background = '#9fd8ff', fog = null } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+export const PALETTE = {
+  navy: '#182542', navyDark: '#10172D', cream: '#F5EAD3', gold: '#FFBE27', goldLight: '#FFF099',
+  cyan: '#64F4FF', padBlue: '#129BE1', padNavy: '#334261', red: '#E94938', blue: '#2869E8', yellow: '#FFC432',
+};
+
+// ---------------------------------------------------------------------------------------------
+// Renderer, lights, camera
+// ---------------------------------------------------------------------------------------------
+export function createRenderer({ background = '#9fd8ff', fog = null, fov = 40, pixelRatio = 1.5 } = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, pixelRatio));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -15,7 +27,7 @@ export function createRenderer({ background = '#9fd8ff', fog = null } = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(background);
   if (fog) scene.fog = new THREE.Fog(fog.color, fog.near, fog.far);
-  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.1, 160);
   addEventListener('resize', () => {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
@@ -24,113 +36,300 @@ export function createRenderer({ background = '#9fd8ff', fog = null } = {}) {
   return { renderer, scene, camera, canvas: renderer.domElement };
 }
 
-export function addLights(scene, { sky = '#cfe9ff', ground = '#e6c9a0', sun = '#fff4dc', sunIntensity = 2.4, size = 40 } = {}) {
-  const hemi = new THREE.HemisphereLight(sky, ground, 1.25);
+// Warm key + cool fill. Call lights.follow(focus) each frame to keep crisp shadows around the
+// action (the shadow box follows the player and snaps to shadow texels, so edges do not swim).
+export function addLights(scene, { sky = '#DCEBFF', ground = '#D1B49C', sun = '#FFE3BC', sunIntensity = 2.2, hemiIntensity = 1.45, size = 18, mapSize = 2048 } = {}) {
+  const hemi = new THREE.HemisphereLight(sky, ground, hemiIntensity);
   scene.add(hemi);
   const dir = new THREE.DirectionalLight(sun, sunIntensity);
-  dir.position.set(12, 22, 10);
+  dir.position.set(-10, 22, 7);
   dir.castShadow = true;
-  dir.shadow.mapSize.set(2048, 2048);
+  dir.shadow.mapSize.set(mapSize, mapSize);
   dir.shadow.camera.left = -size; dir.shadow.camera.right = size;
-  dir.shadow.camera.top = size; dir.shadow.camera.bottom = -size;
-  dir.shadow.camera.far = 120;
-  dir.shadow.bias = -0.0005;
-  dir.shadow.normalBias = 0.02;
+  dir.shadow.camera.top = size + 2; dir.shadow.camera.bottom = -(size + 2);
+  dir.shadow.camera.near = 1; dir.shadow.camera.far = 65;
+  dir.shadow.bias = -0.00025;
+  dir.shadow.normalBias = 0.025;
+  dir.shadow.radius = 1.5;
   scene.add(dir, dir.target);
-  return { hemi, sun: dir };
+  const offset = new THREE.Vector3(-10, 22, 7);
+  const texel = (size * 2) / mapSize;
+  return {
+    hemi, sun: dir,
+    follow(focus) {
+      // Snap along world X/Z in texel steps (close enough to light-space for a fixed sun).
+      const tx = Math.round(focus.x / texel) * texel;
+      const tz = Math.round((focus.z - 6) / texel) * texel;
+      dir.target.position.set(tx, 0, tz);
+      dir.position.set(tx + offset.x, offset.y, tz + offset.z);
+    },
+  };
 }
 
-// Soft, toy-like material.
-export function mat(color, { rough = 0.75, metal = 0, emissive = null, emissiveIntensity = 1 } = {}) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+// Smooth 3/4 follow camera looking toward -z. `aim` is the look-at point relative to the feet.
+export function followCamera(camera, { offset = new THREE.Vector3(0.55, 9.0, 11.1), aim = new THREE.Vector3(0, 0.9, -1.6), smooth = 8, smoothY = 3, lookAhead } = {}) {
+  if (lookAhead !== undefined) aim = new THREE.Vector3(0, 0.8, -lookAhead * 0.3);
+  const focus = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  const place = () => { camera.position.copy(focus).add(offset); look.copy(focus).add(aim); camera.lookAt(look); };
+  return {
+    focus,
+    snap(pos) { focus.copy(pos); place(); },
+    update(dt, pos) {
+      const k = 1 - Math.exp(-smooth * dt), ky = 1 - Math.exp(-smoothY * dt);
+      focus.x += (pos.x - focus.x) * k; focus.z += (pos.z - focus.z) * k; focus.y += (pos.y - focus.y) * ky;
+      place();
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Materials and shapes
+// ---------------------------------------------------------------------------------------------
+const matCache = new Map();
+// Soft, toy-like material. Materials are shared by default (pass unique: true to animate one).
+export function mat(color, { rough = 0.55, metal = 0, emissive = null, emissiveIntensity = 1, vertexColors = false, flat = false, unique = false, map = null, transparent = false, opacity = 1 } = {}) {
+  const key = !unique && !map && `${color}|${rough}|${metal}|${emissive}|${emissiveIntensity}|${vertexColors}|${flat}|${transparent}|${opacity}`;
+  if (key && matCache.has(key)) return matCache.get(key);
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, vertexColors, flatShading: flat, map, transparent, opacity });
   if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveIntensity = emissiveIntensity; }
+  if (key) matCache.set(key, m);
   return m;
 }
 
-export function box(w, h, d, material, { radius = 0 } = {}) {
-  const geo = radius > 0 ? roundedBoxGeometry(w, h, d, radius) : new THREE.BoxGeometry(w, h, d);
-  const m = new THREE.Mesh(geo, material);
-  m.castShadow = true; m.receiveShadow = true;
-  return m;
+const geoCache = new Map();
+export function cached(key, make) {
+  if (!geoCache.has(key)) { const g = make(); g.userData.shared = true; geoCache.set(key, g); }
+  return geoCache.get(key);
 }
 
-function roundedBoxGeometry(w, h, d, r) {
+// Exact outer size w x h x d with rounded edges (radius r), centred on the origin.
+export function roundedBoxGeometry(w, h, d, r) {
+  r = Math.max(0.001, Math.min(r, w / 2 - 0.001, d / 2 - 0.001, h / 2 - 0.001));
+  const bevel = r;
+  const iw = w - 2 * bevel, id = d - 2 * bevel;
   const shape = new THREE.Shape();
-  const x = -w / 2, y = -d / 2;
-  r = Math.min(r, w / 2, d / 2);
-  shape.moveTo(x + r, y);
-  shape.lineTo(x + w - r, y); shape.quadraticCurveTo(x + w, y, x + w, y + r);
-  shape.lineTo(x + w, y + d - r); shape.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
-  shape.lineTo(x + r, y + d); shape.quadraticCurveTo(x, y + d, x, y + d - r);
-  shape.lineTo(x, y + r); shape.quadraticCurveTo(x, y, x + r, y);
-  const bevel = Math.min(r * 0.6, h / 4);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: h - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.6, bevelSegments: 3, curveSegments: 4 });
+  const cr = Math.min(r, iw / 2, id / 2) * 0.999;
+  const x = -iw / 2, y = -id / 2;
+  shape.moveTo(x + cr, y);
+  shape.lineTo(x + iw - cr, y); shape.quadraticCurveTo(x + iw, y, x + iw, y + cr);
+  shape.lineTo(x + iw, y + id - cr); shape.quadraticCurveTo(x + iw, y + id, x + iw - cr, y + id);
+  shape.lineTo(x + cr, y + id); shape.quadraticCurveTo(x, y + id, x, y + id - cr);
+  shape.lineTo(x, y + cr); shape.quadraticCurveTo(x, y, x + cr, y);
+  const depth = Math.max(0.001, h - 2 * bevel);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 4 });
   geo.rotateX(-Math.PI / 2);
-  geo.translate(0, -h / 2 + bevel, 0);
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  geo.translate(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, -(bb.min.z + bb.max.z) / 2);
   geo.computeVertexNormals();
   return geo;
 }
 
-export function sphere(r, material, seg = 20) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.max(8, seg * 0.75 | 0)), material);
-  m.castShadow = true; m.receiveShadow = true;
+function shadowed(m) { m.castShadow = true; m.receiveShadow = true; return m; }
+
+export function box(w, h, d, material, { radius = 0 } = {}) {
+  const geo = radius > 0 ? cached(`rb${w}|${h}|${d}|${radius}`, () => roundedBoxGeometry(w, h, d, radius)) : cached(`b${w}|${h}|${d}`, () => new THREE.BoxGeometry(w, h, d));
+  return shadowed(new THREE.Mesh(geo, material));
+}
+export function sphere(r, material, seg = 20) { return shadowed(new THREE.Mesh(cached(`s${r}|${seg}`, () => new THREE.SphereGeometry(r, seg, Math.max(8, seg * 0.75 | 0))), material)); }
+export function ellipsoid(sx, sy, sz, material, seg = 22) { const m = sphere(1, material, seg); m.scale.set(sx / 2, sy / 2, sz / 2); return m; }
+export function cylinder(rt, rb, h, material, seg = 18) { return shadowed(new THREE.Mesh(cached(`c${rt}|${rb}|${h}|${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)), material)); }
+export function capsule(r, len, material) { return shadowed(new THREE.Mesh(cached(`cap${r}|${len}`, () => new THREE.CapsuleGeometry(r, len, 6, 14)), material)); }
+export function lathe(points, material, seg = 24, key = null) {
+  const make = () => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+  return shadowed(new THREE.Mesh(key ? cached(`l${key}`, make) : make(), material));
+}
+
+// Seeded random numbers, so levels look the same every time.
+export function seeded(seed = 1) {
+  let s = seed >>> 0 || 1;
+  return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 100000) / 100000; };
+}
+
+// A soft, seamless detail texture (patches + flecks) for asphalt, dust or grass.
+export function detailTexture({ base = '#565D76', patch = '#5f6780', patch2 = '#4f566c', fleck = '#6a7290', seed = 7, size = 128, lines = null } = {}) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const rnd = seeded(seed);
+  g.fillStyle = base; g.fillRect(0, 0, size, size);
+  const clear = (hex) => { const c = new THREE.Color(hex); return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},0)`; };
+  const blob = (color, n, rmin, rmax, alpha) => {
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * size, y = rnd() * size, r = rmin + rnd() * (rmax - rmin);
+      for (const [ox, oy] of [[0, 0], [size, 0], [-size, 0], [0, size], [0, -size], [size, size], [-size, -size], [size, -size], [-size, size]]) {
+        const grd = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        grd.addColorStop(0, color); grd.addColorStop(1, clear(color));
+        g.globalAlpha = alpha; g.fillStyle = grd; g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill();
+      }
+    }
+  };
+  blob(patch, 7, size * 0.2, size * 0.45, 0.35);
+  blob(patch2, 6, size * 0.15, size * 0.35, 0.3);
+  g.globalAlpha = 0.25; g.fillStyle = fleck;
+  for (let i = 0; i < size * 1.2; i++) g.fillRect(rnd() * size, rnd() * size, 1, 1);
+  if (lines) {
+    g.globalAlpha = 1; g.strokeStyle = lines.color; g.lineWidth = lines.width ?? 1.5;
+    for (let i = 0; i <= lines.cols; i++) { const x = (i * size) / lines.cols; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, size); g.stroke(); }
+    for (let i = 0; i <= lines.rows; i++) { const y = (i * size) / lines.rows; g.beginPath(); g.moveTo(0, y); g.lineTo(size, y); g.stroke(); }
+  }
+  g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Static batching: merge many decorative meshes into one draw call per material.
+// ---------------------------------------------------------------------------------------------
+export function createBatcher() {
+  const groups = new Map();
+  const tmp = new THREE.Matrix4();
+  return {
+    // Add a mesh (or every mesh in a group) using its current world transform.
+    add(object, { cast = true, receive = true, relativeTo = null } = {}) {
+      object.updateMatrixWorld(true);
+      object.traverse((o) => {
+        if (!o.isMesh || o.userData.isOutline) return;
+        const key = `${o.material.uuid}|${cast}|${receive}`;
+        if (!groups.has(key)) groups.set(key, { material: o.material, cast, receive, geos: [] });
+        let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
+        if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((g.attributes.position.count) * 2), 2));
+        tmp.copy(o.matrixWorld);
+        if (relativeTo) tmp.premultiply(relativeTo);
+        g.applyMatrix4(tmp);
+        groups.get(key).geos.push(g);
+      });
+    },
+    // Build merged meshes into parent; returns them.
+    build(parent) {
+      const out = [];
+      for (const { material, cast, receive, geos } of groups.values()) {
+        const withColor = geos.some((g) => g.attributes.color);
+        if (withColor) for (const g of geos) if (!g.attributes.color) {
+          const n = g.attributes.position.count; const c = new Float32Array(n * 3).fill(1);
+          g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+        }
+        const merged = mergeGeometries(geos, false);
+        geos.forEach((g) => g.dispose());
+        if (!merged) continue;
+        const m = new THREE.Mesh(merged, material);
+        m.castShadow = cast; m.receiveShadow = receive;
+        m.userData.batched = true;
+        parent.add(m);
+        out.push(m);
+      }
+      groups.clear();
+      return out;
+    },
+  };
+}
+
+// Merge a character's non-animated meshes per material (keeps pivots named in `keep` separate).
+export function mergeStatic(group, keep = ['leg', 'arm']) {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const batch = createBatcher();
+  for (const child of [...group.children]) {
+    if (keep.includes(child.name)) continue;
+    batch.add(child, { relativeTo: inv });
+    group.remove(child);
+  }
+  batch.build(group);
+  return group;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Outlines and highlight
+// ---------------------------------------------------------------------------------------------
+const hullMats = new Map();
+function hullMaterial(color, thickness, opacity = 1) {
+  const key = `${color}|${thickness}|${opacity}`;
+  if (hullMats.has(key)) return hullMats.get(key);
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uThick = { value: thickness };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uThick;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uThick;');
+  };
+  m.customProgramCacheKey = () => `hull${thickness}`;
+  hullMats.set(key, m);
   return m;
 }
 
-export function cylinder(rt, rb, h, material, seg = 18) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material);
-  m.castShadow = true; m.receiveShadow = true;
-  return m;
+// Navy contour lines around a character: back-face hulls pushed out along normals.
+export function outline(object3d, { thickness = 0.022, color = PALETTE.navy } = {}) {
+  const meshes = [];
+  object3d.traverse((o) => { if (o.isMesh && !o.userData.noOutline && !o.userData.isOutline) meshes.push(o); });
+  for (const o of meshes) {
+    const s = o.getWorldScale(new THREE.Vector3());
+    const avg = (s.x + s.y + s.z) / 3 || 1;
+    const hull = new THREE.Mesh(o.geometry, hullMaterial(color, +(thickness / avg).toFixed(4)));
+    hull.userData.isOutline = true;
+    hull.raycast = () => {};
+    o.add(hull);
+  }
+  return object3d;
 }
 
-export function capsule(r, len, material) {
-  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 14), material);
-  m.castShadow = true; m.receiveShadow = true;
-  return m;
-}
-
-// A glowing outline used for host-requested highlights.
-export function createHighlighter(scene) {
+// Cyan highlight shell for a selected object; follows the object (it is attached to its meshes).
+export function createHighlighter(_scene) {
   let current = null;
-  const group = new THREE.Group();
-  scene.add(group);
+  let shells = [];
+  const material = new THREE.MeshBasicMaterial({ color: '#12DFFF', side: THREE.BackSide, transparent: true, opacity: 1, depthWrite: false });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uThick = { value: 0.11 };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uThick;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uThick;');
+  };
+  material.customProgramCacheKey = () => 'gwhighlight';
   let t = 0;
+  const clear = () => { for (const s of shells) s.parent && s.parent.remove(s); shells = []; if (current && current.userData.onHighlight) current.userData.onHighlight(false); };
   return {
     set(object3d) {
-      group.clear();
+      clear();
       current = object3d || null;
       if (!current) return;
-      const bbox = new THREE.Box3().setFromObject(current);
-      const size = bbox.getSize(new THREE.Vector3()).multiplyScalar(1.08);
-      const center = bbox.getCenter(new THREE.Vector3());
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)), new THREE.LineBasicMaterial({ color: '#5ff3ff', transparent: true, opacity: 0.95, depthTest: false }));
-      const glow = new THREE.Mesh(new THREE.BoxGeometry(size.x * 1.04, size.y * 1.04, size.z * 1.04), new THREE.MeshBasicMaterial({ color: '#5ff3ff', transparent: true, opacity: 0.18, depthWrite: false }));
-      edges.position.copy(center); glow.position.copy(center);
-      edges.renderOrder = 10;
-      group.add(glow, edges);
+      const targets = [];
+      if (current.userData.highlightProxy) targets.push(current.userData.highlightProxy);
+      else current.traverse((o) => { if (o.isMesh && !o.userData.isOutline && !o.userData.noHighlight) targets.push(o); });
+      for (const o of targets) {
+        const shell = new THREE.Mesh(o.geometry, material);
+        shell.userData.isOutline = true;
+        shell.raycast = () => {};
+        shell.renderOrder = 5;
+        o.add(shell);
+        shells.push(shell);
+      }
+      if (current.userData.onHighlight) current.userData.onHighlight(true);
     },
     update(dt) {
       t += dt;
-      const s = 1 + Math.sin(t * 5) * 0.03;
-      group.scale.setScalar(1);
-      for (const c of group.children) if (c.material) c.material.opacity = c.isLineSegments ? 0.75 + Math.sin(t * 5) * 0.25 : 0.12 + Math.sin(t * 5) * 0.06;
-      return s;
+      material.opacity = 0.88 + Math.sin(t * 3.2) * 0.12;
+      if (current && !current.parent) { clear(); current = null; }
     },
     get current() { return current; },
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// HUD, sound, particles, picking
+// ---------------------------------------------------------------------------------------------
 // Heads-up display: level name and hearts, big and readable.
 export function createHud() {
   const el = document.createElement('div');
-  el.style.cssText = 'position:fixed;top:16px;left:16px;padding:10px 18px;border-radius:16px;background:rgba(20,24,40,.78);color:#fff;font:800 24px "Segoe UI",system-ui,sans-serif;display:flex;gap:14px;align-items:center;z-index:5;pointer-events:none;';
+  el.style.cssText = 'position:fixed;top:16px;left:16px;padding:10px 18px;border-radius:16px;background:rgba(20,24,40,.8);color:#fff;font:800 26px "Segoe UI",system-ui,sans-serif;display:flex;gap:14px;align-items:center;z-index:5;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.25)';
   const name = document.createElement('span');
   const hearts = document.createElement('span');
-  hearts.style.cssText = 'color:#ff4d6d;letter-spacing:2px';
+  hearts.style.cssText = 'color:#ff4d6d;letter-spacing:3px;text-shadow:0 2px 0 #9b1c3a';
   el.append(name, hearts);
   document.body.appendChild(el);
   const banner = document.createElement('div');
-  banner.style.cssText = 'position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);padding:18px 34px;border-radius:22px;background:rgba(255,255,255,.92);color:#16213a;font:900 44px "Segoe UI",system-ui,sans-serif;display:none;z-index:6;pointer-events:none;box-shadow:0 10px 40px rgba(0,0,0,.25)';
+  banner.style.cssText = 'position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);padding:18px 34px;border-radius:22px;background:rgba(255,255,255,.94);color:#16213a;font:900 44px "Segoe UI",system-ui,sans-serif;display:none;z-index:6;pointer-events:none;box-shadow:0 10px 40px rgba(0,0,0,.25)';
   document.body.appendChild(banner);
   let bannerTimer = 0;
   return {
@@ -164,14 +363,14 @@ export function createSfx() {
   };
 }
 
-// Dust puffs and sparkles.
+// Dust puffs and sparkles (pooled; shared geometry).
 export function createParticles(scene) {
   const parts = [];
   const geo = new THREE.SphereGeometry(0.12, 8, 6);
   return {
     puff(pos, color = '#f3e2c7', count = 6) {
       for (let i = 0; i < count; i++) {
-        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 }));
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false }));
         m.position.copy(pos);
         const v = new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.5 + 0.5, (Math.random() - 0.5) * 2);
         scene.add(m);
@@ -192,27 +391,16 @@ export function createParticles(scene) {
   };
 }
 
-// Smooth third-person follow camera at a fixed 3/4 angle.
-export function followCamera(camera, { offset = new THREE.Vector3(0, 11, 11), lookAhead = 2, smooth = 6 } = {}) {
-  const target = new THREE.Vector3();
-  const desired = new THREE.Vector3();
-  return {
-    snap(pos) { target.copy(pos); camera.position.copy(pos).add(offset); camera.lookAt(target.x, target.y + 0.8, target.z - lookAhead * 0.3); },
-    update(dt, pos) {
-      const k = 1 - Math.exp(-smooth * dt);
-      target.lerp(pos, k);
-      desired.copy(target).add(offset);
-      camera.position.lerp(desired, k);
-      camera.lookAt(target.x, target.y + 0.8, target.z - lookAhead * 0.3);
-    },
-  };
-}
-
 export function pickObject(camera, ndcX, ndcY, meshesById) {
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
   const list = [];
-  for (const [id, obj] of meshesById) obj.traverse((o) => { if (o.isMesh) { o.userData.__gwId = id; list.push(o); } });
+  for (const [id, obj] of meshesById) obj.traverse((o) => { if (o.isMesh && !o.userData.isOutline) { o.userData.__gwId = id; list.push(o); } });
   const hit = ray.intersectObjects(list, false)[0];
   return hit ? hit.object.userData.__gwId : null;
+}
+
+// Disposes geometries a level owns (shared kit geometries are kept).
+export function disposeLevel(root) {
+  root.traverse((o) => { if (o.geometry && !o.geometry.userData.shared && !o.userData.isOutline) o.geometry.dispose(); });
 }
