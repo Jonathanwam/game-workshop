@@ -36,9 +36,11 @@ async function run(job: WorkerJob, secret: string | null): Promise<void> {
       send({ type: 'failed', reason: `No ${job.provider} key is set up in Parent Settings.`, recoverable: false, blocked: true });
       return;
     } else if (job.provider === 'anthropic') {
+      tools.begin();
       const { runClaudeAgent } = await import('./backends/claudeAgent');
       result = await runClaudeAgent(job, tools, secret, send, abort);
     } else {
+      tools.begin();
       const { runOpenAI } = await import('./backends/openaiResponses');
       const sid = crypto.createHash('sha256').update(`gw:${job.projectId}`).digest('hex').slice(0, 32);
       result = await runOpenAI(job, tools, secret, send, abort, sid);

@@ -17,7 +17,7 @@ export interface WorkerJob {
   repairNotes?: string;
   versionHistory: { number: number; summary: string }[];
   instructions: string;
-  limits: { minutes: number; turns: number };
+  limits: { minutes: number; turns: number; budgetUsd?: number };
   recipe: { threeDir: string; kitDir: string };
   tools: { blender: string | null; recipesDir: string };
   claudeExecutable?: string;

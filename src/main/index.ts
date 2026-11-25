@@ -66,6 +66,11 @@ function dialogueProvider(): { provider: DialogueProvider | null; problem?: stri
   return { provider: openaiDialogue(key, s.openaiModel, installId) };
 }
 
+function monthSpentUsd(): number {
+  const day = new Date();
+  return store.usageSince(new Date(day.getFullYear(), day.getMonth(), 1).getTime()).usd;
+}
+
 function limitsOk(): { ok: boolean; reason?: string } {
   const s = currentSettings();
   if (s.provider === 'fake') return { ok: true };
@@ -124,7 +129,7 @@ function launchConfig(projectId: string): JobLaunchConfig {
   if (s.enabledTools.blender && !blenderPath()) store.diag('warn', 'tools', 'Blender is enabled but was not found; building without it.');
   return {
     provider, model: provider === 'anthropic' ? s.anthropicModel : provider === 'openai' ? s.openaiModel : 'scripted', secret,
-    instructions: ins.text, instructionsHash: ins.hash, limits: { minutes: s.limits.buildMinutes, turns: s.limits.buildTurns }, blenderPath: blenderPath(), problem,
+    instructions: ins.text, instructionsHash: ins.hash, limits: { minutes: s.limits.buildMinutes, turns: s.limits.buildTurns, budgetUsd: Math.max(0.25, s.limits.monthlySpendUsd - monthSpentUsd()) }, blenderPath: blenderPath(), problem,
   };
 }
 

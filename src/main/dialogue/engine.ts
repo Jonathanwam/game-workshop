@@ -243,7 +243,15 @@ export class DialogueEngine {
 export function normalizeTurn(raw: unknown, snapshot: GameplaySnapshot | null): ConversationTurn | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = stripNulls(raw) as Record<string, unknown>;
-  const clip = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : undefined);
+  // Shorten at a word boundary and drop a dangling joiner, so a long brief field never ends "... and".
+  const clip = (v: unknown, n: number): string | undefined => {
+    if (typeof v !== 'string') return undefined;
+    const s = v.trim();
+    if (s.length <= n) return s;
+    let cut = s.slice(0, n + 1).replace(/\s+\S*$/, '');
+    if (cut.length > n) cut = s.slice(0, n); // one long word: hard cut
+    return cut.replace(/[\s,;:–—-]+(and|or|with|but|the|a|an|of|to|in)?$/i, '').replace(/[\s,;:–—-]+$/, '').trim() || s.slice(0, n);
+  };
   const out: Record<string, unknown> = { action: r.action, spokenText: clip(r.spokenText, 260) };
   if (r.headline) out.headline = clip(r.headline, 32);
   if (Array.isArray(r.choices)) {
@@ -270,7 +278,7 @@ export function normalizeTurn(raw: unknown, snapshot: GameplaySnapshot | null): 
       title: clip(b.title, 48), pitch: clip(b.pitch, 400), player: clip(b.player, 160), goal: clip(b.goal, 200), setting: clip(b.setting, 200),
       levels: levels.length ? levels : [{ id: 'level-1', name: 'Level 1', description: '' }],
       characters: Array.isArray(b.characters) ? b.characters.slice(0, 12).map((c: Record<string, unknown>) => ({ name: clip(c.name, 40) || '?', role: clip(c.role, 160) || '' })) : [],
-      tone: clip(b.tone, 80) || 'silly and bright', controls: clip(b.controls, 160) || 'arrow keys or WASD to move, space to jump',
+      tone: clip(b.tone, 160) || 'silly and bright', controls: clip(b.controls, 160) || 'arrow keys or WASD to move, space to jump',
       funFactor: clip(b.funFactor, 200) || '', extras: Array.isArray(b.extras) ? b.extras.slice(0, 12).map((x) => clip(x, 160) || '') : [],
     });
     if (brief.success) out.brief = brief.data;

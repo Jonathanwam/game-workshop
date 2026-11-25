@@ -29,3 +29,38 @@ Commands: `npm test` (30 unit tests) and `npm run smoke` (full story, 34 checks,
 Covered: double taps, duplicate events and duplicate Send, Play unavailable before a verified version, resume of a paused game, idempotent build submission, minimize during a build, stable state on reopen, failure preservation, interrupted builds, project state and version pointer, Parent Settings gating. Screenshots (app- and game-rendered) are written to `out/smoke/`.
 
 Manual (parent): look at the app at normal scaling and resized; see `docs/MANUAL-TESTS.md`.
+
+## Phases 2–3 (live). First real Claude builds — 2026-11-25
+
+The parent ran the app with an Anthropic key (Claude Opus 5.5), voice input on whisper small.en and
+the Kokoro voice. Three real builds, all verified and promoted on the first try; evidence pulled
+from the app's own database and version folders (read-only):
+
+| Game | Job | Wall time | Host checks |
+|---|---|---|---|
+| Splat City Escape v1 (new) | job_bdea9addd2eb47a6 | 6 min 52 s | movement, checkpoint, 4 game probes (chase, zippy dash, blaster splat, reach copter), non-blank frame, content check |
+| Splat City Escape v2 ("make level 1 harder") | job_1ee92caf74b24c57 | 53 s | same + `level1_is_harder` (13 wobblers, 9 zippies) |
+| Star Smasher v1 (new) | job_938a23eaa59443f1 | 8 min 2 s | movement, checkpoint, 3 probes (rock breaks up, moon shop upgrade, smash planets clears level) |
+
+Game-rendered frames (`node scripts/capture.mjs <out> <version>/dist`, generic start/run poses):
+`docs/live-builds/2026-11-25/`. Both games use the kit's renderer, lights, follow camera, HUD and
+highlighter; Star Smasher also uses `mat`/`box`/`outline`. Neither uses the batching helpers.
+
+Problems found and fixed:
+
+- **Build cost was recorded as $0.** The worker stopped the agent as soon as it called `finish`,
+  before the SDK's final cost report, and per-message usage was sent with `costUsd: 0`. The three
+  builds read ~2.9 M input tokens (mostly cache reads) but only dialogue (~$0.20) counted towards
+  the monthly limit. Now: input and cache tokens are priced per API message (cache reads 0.1x,
+  writes 1.25x), output is estimated from content and reconciled with the SDK's `total_cost_usd`
+  (the worker waits up to 20 s for it after `finish`); each job stores its usage total; and the
+  SDK's `maxBudgetUsd` caps a build at the remaining monthly budget. Not yet re-verified live.
+- **"Getting ready" for 3.4 minutes** before the first progress phrase (the model plans before
+  its first `set_progress`). Real builders now show "Dreaming up your game" / "Looking at your
+  game" as soon as they start.
+- **Brief fields cut mid-phrase** (tone ended "…explosions and"). Fields are now shortened at a
+  word boundary without a dangling joiner, and `tone` allows 160 characters.
+
+Observed, not changed: whisper small.en took 4.6–6.7 s per child turn (base.en is ~1.2 s warm).
+
+Automated after the fixes: typecheck clean, 47 unit tests, `npm run smoke` 39/39.

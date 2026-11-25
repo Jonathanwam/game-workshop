@@ -142,3 +142,21 @@ describe('dialogue engine', () => {
     expect(calls[0].mode).toBe('planner');
   });
 });
+
+describe('brief normalization and pricing', () => {
+  it('clips long brief fields at a word boundary without a dangling joiner', async () => {
+    const { normalizeTurn } = await import('../src/main/dialogue/engine');
+    const tone = 'Cartoony, exciting, and silly with big colorful splat-into-pieces explosions and lots of goofy sound effects that make everyone giggle loudly every time a rock breaks apart in space';
+    const t = normalizeTurn({ action: 'build', spokenText: 'Here we go!', brief: { ...ZOMBIE_BRIEF, tone } }, null);
+    const out = t?.brief?.tone ?? '';
+    expect(out.length).toBeLessThanOrEqual(160);
+    expect(out).not.toMatch(/\s(and|or|with)$/);
+    expect(tone.startsWith(out)).toBe(true);
+  });
+  it('prices cache reads below fresh input', async () => {
+    const { estimateUsd } = await import('../src/shared/pricing');
+    expect(estimateUsd('claude-opus-5-5', 1_000_000, 0)).toBeCloseTo(4);
+    expect(estimateUsd('claude-opus-5-5', 0, 0, { read: 1_000_000 })).toBeCloseTo(0.4);
+    expect(estimateUsd('claude-opus-5-5', 0, 0, { write: 1_000_000 })).toBeCloseTo(5);
+  });
+});

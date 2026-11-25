@@ -27,12 +27,12 @@ export interface JobLaunchConfig {
   secret: string | null;
   instructions: string;
   instructionsHash: string;
-  limits: { minutes: number; turns: number };
+  limits: { minutes: number; turns: number; budgetUsd?: number };
   blenderPath: string | null;
   problem?: string; // a parent-facing reason the job cannot start (missing key, limits)
 }
 
-interface Running { job: JobRow; child: UtilityProcess | null; timer: NodeJS.Timeout | null; finishing: boolean; killedFor: 'timeout' | 'stop' | null; verifyCount: number; turns: number }
+interface Running { job: JobRow; child: UtilityProcess | null; timer: NodeJS.Timeout | null; finishing: boolean; killedFor: 'timeout' | 'stop' | null; verifyCount: number; turns: number; usage: { inputTokens: number; outputTokens: number; estUsd: number } }
 
 export class JobManager {
   readonly supervisor = new Supervisor();
@@ -132,7 +132,7 @@ export class JobManager {
     const pdir = this.projectDir(job.project_id);
     const jdir = ensureDir(path.join(pdir, 'jobs', job.id));
     const workspace = path.join(jdir, 'workspace');
-    const run: Running = { job, child: null, timer: null, finishing: false, killedFor: null, verifyCount: 0, turns: 0 };
+    const run: Running = { job, child: null, timer: null, finishing: false, killedFor: null, verifyCount: 0, turns: 0, usage: { inputTokens: 0, outputTokens: 0, estUsd: 0 } };
     this.running.set(job.id, run);
     this.store.setJobStatus(job.id, 'running', 'designing');
     this.onChanged?.(job.project_id);
@@ -215,7 +215,12 @@ export class JobManager {
         break;
       case 'usage':
         run.turns++;
-        if (m.provider !== 'fake') this.store.recordUsage({ provider: m.provider, model: m.model, purpose: 'build', inputTokens: m.inputTokens, outputTokens: m.outputTokens, estUsd: m.costUsd ?? estimateUsd(m.model, m.inputTokens, m.outputTokens), projectId: job.project_id });
+        if (m.provider !== 'fake') {
+          const estUsd = m.costUsd ?? estimateUsd(m.model, m.inputTokens, m.outputTokens);
+          this.store.recordUsage({ provider: m.provider, model: m.model, purpose: 'build', inputTokens: m.inputTokens, outputTokens: m.outputTokens, estUsd, projectId: job.project_id });
+          run.usage.inputTokens += m.inputTokens; run.usage.outputTokens += m.outputTokens; run.usage.estUsd += estUsd;
+          this.store.setJobUsage(job.id, { ...run.usage, estUsd: Math.round(run.usage.estUsd * 10000) / 10000 });
+        }
         break;
       case 'log':
         this.store.diag(m.level, 'worker', m.message, job.id);

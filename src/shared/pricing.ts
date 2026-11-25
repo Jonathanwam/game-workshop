@@ -8,9 +8,10 @@ const TABLE: Record<string, { input: number; output: number }> = {
   'claude-fable-5-2': { input: 8, output: 40 },
 };
 
-export function estimateUsd(model: string, inputTokens: number, outputTokens: number): number {
+// inputTokens are uncached input; cache reads bill at 0.1x and 5-minute cache writes at 1.25x input.
+export function estimateUsd(model: string, inputTokens: number, outputTokens: number, cache: { read?: number; write?: number } = {}): number {
   const p = TABLE[model] ?? (model.startsWith('claude') ? { input: 5, output: 25 } : { input: 2.5, output: 15 });
-  return (inputTokens * p.input + outputTokens * p.output) / 1_000_000;
+  return (inputTokens * p.input + (cache.read ?? 0) * p.input * 0.1 + (cache.write ?? 0) * p.input * 1.25 + outputTokens * p.output) / 1_000_000;
 }
 
 export function priceKnown(model: string): boolean { return model in TABLE; }

@@ -35,7 +35,7 @@ export const GameBrief = z.object({
   setting: z.string().min(1).max(200),
   levels: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,24}$/), name: z.string().max(40), description: z.string().max(240), unlock: z.string().max(120).optional() })).min(1).max(6),
   characters: z.array(z.object({ name: z.string().max(40), role: z.string().max(160) })).max(12).default([]),
-  tone: z.string().max(80).default('silly and bright'),
+  tone: z.string().max(160).default('silly and bright'),
   controls: z.string().max(160).default('arrow keys or WASD to move, space to jump'),
   funFactor: z.string().max(200).default(''),
   extras: z.array(z.string().max(160)).max(12).default([]),

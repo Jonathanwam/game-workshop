@@ -53,6 +53,13 @@ export class ToolBox {
     this.ctx.send({ type: 'progress', stage, phrase, ...extra });
   }
 
+  // First visible step for real builders: the model may think for a few minutes before its first
+  // set_progress call, and "Getting ready" for that long looks stuck.
+  begin(): void {
+    const k = this.ctx.job.kind;
+    this.progress('designing', k === 'new' ? 'Dreaming up your game' : k === 'repair' ? 'Fixing a little problem' : 'Looking at your game');
+  }
+
   names(): ToolName[] {
     return (Object.keys(TOOL_SPECS) as ToolName[]).filter((n) => n !== 'make_prop_with_blender' || !!this.ctx.job.tools.blender);
   }
