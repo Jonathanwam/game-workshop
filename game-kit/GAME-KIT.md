@@ -7,7 +7,10 @@ bundles it with:
 - `./gw-adapter.js` – **required**. The host's adapter. Always import it exactly like this from
   `src/main.js` (or `../gw-adapter.js` from a subfolder). You cannot modify it.
 - `./gw-kit.js` – optional helpers (renderer, lights, rounded boxes, HUD, sounds, particles,
-  follow camera, highlight outline, picking).
+  follow camera, highlight outline, picking, batching).
+- `./gw-art.js` – the art kit: ready-made original characters, trees, rocks, props, buildings,
+  ground, goals, pickups, sky and lighting looks. **Start from it**; it is what makes a game look
+  finished. You can read its source with `read_file kit/gw-art.js`.
 - your own files under `src/`. There is no npm, no network, and no other import.
 
 Assets go under `assets/` (GLB/GLTF, PNG/JPG/WEBP, OGG/MP3/WAV, JSON) and load with relative URLs
@@ -88,8 +91,8 @@ size, rounded edges) · `sphere(r, m)` · `ellipsoid(w, h, d, m)` · `cylinder(r
 random numbers) · `detailTexture({ base, patch, patch2, fleck, lines })` (soft seamless texture; set
 `.repeat` in metres).
 
-Performance: `createBatcher()` → `add(mesh or group)`, then `build(parent)` merges static scenery into one
-draw call per material (use it for buildings, rocks, lamps, trees; keep pickable or animated objects
+Performance: `createBatcher({ vertexColors: true })` → `add(mesh or group)`, then `build(parent)` merges static
+scenery (with `vertexColors: true`, all plain colours become one mesh; glowing, see-through and textured parts stay separate) (use it for buildings, rocks, lamps, trees; keep pickable or animated objects
 separate) · `mergeStatic(characterGroup)` merges a character's non-animated parts (keeps child groups
 named `leg`/`arm`) · `disposeLevel(root)` frees a level's geometry but keeps shared kit geometry.
 Target fewer than 450 draw calls in a busy frame.
@@ -103,13 +106,66 @@ HUD and feel: `createHud()` → `{ set(levelName, health, max), banner(text, sec
 `createSfx()` → `{ jump, hurt, pickup, win, bump }` · `createParticles(scene)` → `{ puff(pos, color, n),
 update(dt) }` · `pickObject(camera, ndcX, ndcY, Map<id, object3d>)`.
 
+## Art kit (`./gw-art.js`)
+
+```js
+import { createWorld, groundPlane, makeRoad, makeCharacter, makeTree, makeRock, makeLamp, makeFence, makeCone,
+  makeCrate, makeBarrel, makeBuilding, makeGoal, makePickup, LOOKS } from './gw-art.js';
+
+const { renderer, scene, camera, canvas, lights, setLook } = createWorld({ look: 'night' });
+```
+
+- **Looks** (`createWorld({ look })`, later `setLook(name)` for a level with a different mood):
+  `day`, `sunset`, `night`, `spooky`, `space`, `underwater`, `snow`, `desert`, `candy`. Each sets
+  background, gradient sky (with stars where it fits), fog, light colours and exposure. They are
+  tuned to stay bright: a "spooky night" level should use `spooky` or `night`, never a black scene.
+  Pass an object to tweak one (`{ ...LOOKS.night, sun: '#D6F5C8' }`). Still call
+  `lights.follow(cam.focus)` every frame.
+- **Ground**: `groundPlane({ w, d, x, z, y, surface })` with surface `grass`, `paving`,
+  `asphalt`, `sand`, `dirt`, `snow`, `mars`, `moon`, `seabed`, `candy`, `water` (optional `color`).
+  `makeRoad({ length, width })` is a strip along z with kerbs and centre dashes.
+- **Characters**: `makeCharacter({ kind, size, body, skin, accent, hat, eyes, ears, helmet })` →
+  a group (feet at y = 0, facing -z) with `userData.animate(t, moving, dt)` (call it every frame
+  in `render()`), `userData.height`, `userData.radius`. Kinds: `kid` (hero; `helmet: true` for a
+  space suit, `hat: 'cap' | 'bow' | 'none'`), `monster` (silly zombies, goblins, aliens; googly
+  eyes, reaching arms; `hat: 'tuft' | 'horns' | 'antenna'`), `robot`, `animal` (`ears: 'cat' |
+  'bear' | 'bunny' | 'dog'`), `blob` (bouncy slime). Recolour them for each role: e.g. fast
+  zombies `{ kind: 'monster', skin: '#A9D94A', body: '#7851B0' }`, big ones add `size: 1.6`.
+  Move and turn the returned group yourself; animate() only moves parts inside it.
+- **Nature and street**: `makeTree({ kind: 'round' | 'pine' | 'palm' | 'bush' | 'mushroom' |
+  'candy', scale, seed, leaves })`, `makeRock({ w, h, d, seed, color })` (fills exactly w x h x d,
+  good for blocking objects), `makeLamp({ glow })` (glow at night), `makeFence({ length })`,
+  `makeCone()`, `makeBarrel()`.
+- **Crate**: `makeCrate({ w, h, d, color, strap })` sits on the ground filling w x h x d; it has a
+  clean highlight outline and corner lights that glow when highlighted (call `userData.tick(t)`).
+- **Buildings**: `makeBuilding({ style: 'shop' | 'house' | 'tower', w, h, d, color, roof,
+  litWindows, seed })` – recessed windows, doors, awnings, gable roofs. The front faces -z; rotate
+  to face the street (`rotation.y = -Math.PI / 2` faces +x, `Math.PI / 2` faces -x, `Math.PI` faces
+  the camera). Use `litWindows: true` in night looks.
+- **Goals and pickups**: `makeGoal({ kind: 'pad' | 'flag' | 'portal' | 'chest', color, glow })`,
+  `makePickup({ kind: 'star' | 'coin' | 'gem' | 'heart', color })`. Call `userData.tick(t)` each
+  frame so they pulse, wave, spin and bob.
+
+Everything static (buildings, trees, rocks that never move, lamps, fences, roads) goes through
+one `createBatcher({ vertexColors: true })`; keep characters, crates, pickups and goals as their own
+objects so they can animate and be highlighted. If the brief needs something the kit does not
+have (a helicopter, a castle, a spaceship), build it from kit shapes (`box` with `radius`,
+`sphere`, `capsule`, `cylinder`, `lathe`) in the same style: chunky rounded parts, 3–5 colours,
+a navy `outline()` on characters and vehicles.
+
 ## Look and feel
 
-Bright toy-like colours, soft shadows, rounded shapes, readable silhouettes, a 3/4 follow camera,
-big HUD text, particles and small sounds for feedback. Make characters from primitives (or Blender
-props when available): a round head, big eyes, and a clear colour per role. Use emissive glow for
-goals and pickups. Keep it original.
+- Bright toy-like colours, soft shadows, rounded shapes, readable silhouettes. A 3/4 follow camera
+  (`followCamera`) where the player is about a fifth of the screen height.
+- The world should feel like a place: ground with a surface, a sky, things along the edges of the
+  play area (buildings, trees, rocks, fences), and a clear path to the goal.
+- Give each role one clear colour (hero, each enemy type, pickups, goal) and keep it consistent.
+- Glow (emissive) is for goals, pickups and lights only. Keep at least a little light everywhere:
+  dark games must still be easy to read for a seven-year-old.
+- Feedback for everything: particles and a sound for jumps, pickups, hits and wins; a banner for
+  big moments. Keep it original.
 
 ## Example
 
-The starter in your workspace (`src/main.js`) is a complete working example of this contract.
+The starter in your workspace (`src/main.js`) is a complete working example of this contract and
+the art kit (a little village with a hero, a blob, stars, a crate and a flag). Reuse its structure.

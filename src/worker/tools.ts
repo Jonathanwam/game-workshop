@@ -26,7 +26,7 @@ const MAX_WRITE = 300_000;
 export const TOOL_SPECS = {
   read_kit_docs: { description: 'Read GAME-KIT.md: the game adapter contract, the kit helpers, rules, and a worked example. Read this first on a new game.', shape: {} },
   list_files: { description: 'List the files in the game workspace with their sizes.', shape: {} },
-  read_file: { description: 'Read a text file from the workspace (e.g. src/main.js). Kit files can be read as kit/gw-adapter.js or kit/gw-kit.js.', shape: { path: z.string().describe('Workspace-relative path') } },
+  read_file: { description: 'Read a text file from the workspace (e.g. src/main.js). Kit files can be read as kit/gw-adapter.js, kit/gw-kit.js or kit/gw-art.js.', shape: { path: z.string().describe('Workspace-relative path') } },
   write_file: { description: 'Create or replace a workspace file. Allowed: src/**/*.js, src/**/*.json, index.html, GAME-NOTES.md, assets/**/*.json|txt.', shape: { path: z.string(), content: z.string() } },
   edit_file: { description: 'Replace exactly one occurrence of old_text with new_text in a workspace file.', shape: { path: z.string(), old_text: z.string(), new_text: z.string() } },
   delete_file: { description: 'Delete a workspace file you created.', shape: { path: z.string() } },
@@ -115,7 +115,7 @@ export class ToolBox {
     const rel = cleanRelative(p);
     if (rel.startsWith('kit/')) {
       const name = rel.slice(4);
-      if (!['gw-adapter.js', 'gw-kit.js', 'GAME-KIT.md'].includes(name)) return { text: 'Unknown kit file', isError: true };
+      if (!['gw-adapter.js', 'gw-kit.js', 'gw-art.js', 'GAME-KIT.md'].includes(name)) return { text: 'Unknown kit file', isError: true };
       return { text: fs.readFileSync(path.join(this.ctx.job.recipe.kitDir, name), 'utf8') };
     }
     const abs = safeResolve(this.ctx.job.workspaceDir, rel, { mustExist: true });
@@ -128,7 +128,7 @@ export class ToolBox {
   writeFile(p: string, content: string): ToolResult {
     const rel = cleanRelative(p);
     if (!WRITABLE.test(rel)) return { text: `Not allowed: ${rel}. Write game code under src/ (entry src/main.js), index.html, or small JSON/TXT assets.`, isError: true };
-    if (/^src\/(gw-adapter|gw-kit)\.js$/.test(rel)) return { text: 'gw-adapter.js and gw-kit.js are supplied by the host; import them, do not write them.', isError: true };
+    if (/^src\/(gw-adapter|gw-kit|gw-art)\.js$/.test(rel)) return { text: 'gw-adapter.js, gw-kit.js and gw-art.js are supplied by the host; import them, do not write them.', isError: true };
     if (content.length > MAX_WRITE) return { text: 'File too large; split it into modules under src/.', isError: true };
     const safety = checkChildContent(content);
     if (!safety.ok) return { text: `Content not allowed in a child's game (${safety.findings.map((f) => f.term).join(', ')}). Remove it.`, isError: true };

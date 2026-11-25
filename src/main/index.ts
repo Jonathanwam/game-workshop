@@ -392,11 +392,11 @@ function codexHandoff(projectId: string): { dir: string; brief: string } {
   const dir = handoffDir(projectId);
   fs.rmSync(dir, { recursive: true, force: true });
   copyTree(path.join(v.dir, 'source'), dir);
-  for (const f of ['gw-adapter.js', 'gw-kit.js', 'GAME-KIT.md']) fs.copyFileSync(path.join(resources.kitDir, f), path.join(dir, f === 'GAME-KIT.md' ? f : `src/${f}`));
+  for (const f of ['gw-adapter.js', 'gw-kit.js', 'gw-art.js', 'GAME-KIT.md']) fs.copyFileSync(path.join(resources.kitDir, f), path.join(dir, f === 'GAME-KIT.md' ? f : `src/${f}`));
   for (const f of walkFiles(dir)) { try { fs.chmodSync(f.abs, 0o666); } catch { /* ignore */ } }
   const brief = store.brief(projectId);
   const facts = store.facts(projectId).map((f) => `- ${f.key}: ${redactPersonalInfo(f.value).text}`).join('\n');
-  const md = `# ${p.name}: Codex handoff\n\nThis folder is a copy of version ${v.number} of a Game Workshop game, prepared for a parent to edit with official Codex.\n\n## Rules\n- Original content for a seven-year-old: no sexual content, gore, or personal information.\n- Keep the game adapter contract in GAME-KIT.md (src/gw-adapter.js and src/gw-kit.js are reference copies; the app always uses its own trusted copies).\n- Entry point: src/main.js. Imports allowed: "three", "three/addons/...", ./gw-adapter.js, ./gw-kit.js, and files under src/. No npm packages or network.\n- When done, return to Game Workshop > Parent Settings > Codex handoff > Verify and import. The app rebuilds and tests the folder before it becomes playable.\n\n## Brief\n${brief ? `${brief.title}: ${redactPersonalInfo(brief.pitch).text}` : '(none)'}\n\n## Design choices\n${facts || '(none)'}\n\n## Current version\n${v.summary}\n`;
+  const md = `# ${p.name}: Codex handoff\n\nThis folder is a copy of version ${v.number} of a Game Workshop game, prepared for a parent to edit with official Codex.\n\n## Rules\n- Original content for a seven-year-old: no sexual content, gore, or personal information.\n- Keep the game adapter contract in GAME-KIT.md (src/gw-adapter.js, src/gw-kit.js and src/gw-art.js are reference copies; the app always uses its own trusted copies).\n- Entry point: src/main.js. Imports allowed: "three", "three/addons/...", ./gw-adapter.js, ./gw-kit.js, ./gw-art.js, and files under src/. No npm packages or network.\n- When done, return to Game Workshop > Parent Settings > Codex handoff > Verify and import. The app rebuilds and tests the folder before it becomes playable.\n\n## Brief\n${brief ? `${brief.title}: ${redactPersonalInfo(brief.pitch).text}` : '(none)'}\n\n## Design choices\n${facts || '(none)'}\n\n## Current version\n${v.summary}\n`;
   fs.writeFileSync(path.join(dir, 'HANDOFF.md'), md);
   void shell.openPath(dir);
   return { dir, brief: md };
@@ -407,7 +407,7 @@ async function codexImport(projectId: string): Promise<{ ok: boolean; failures: 
   if (!fs.existsSync(path.join(dir, 'src', 'main.js'))) return { ok: false, failures: ['No handoff folder with src/main.js was found.'] };
   const work = ensureDir(path.join(dataRoot(), 'projects', projectId, 'imports', String(Date.now())));
   const ws = path.join(work, 'workspace');
-  copyTree(dir, ws, (rel) => (rel === 'index.html' || rel.startsWith('src/') || rel.startsWith('assets/')) && !/^src\/(gw-adapter|gw-kit)\.js$/.test(rel));
+  copyTree(dir, ws, (rel) => (rel === 'index.html' || rel.startsWith('src/') || rel.startsWith('assets/')) && !/^src\/(gw-adapter|gw-kit|gw-art)\.js$/.test(rel));
   const dist = path.join(work, 'dist');
   const b = await buildGame(ws, dist, { threeDir: resources.threeDir, kitDir: resources.kitDir });
   if (!b.ok) return { ok: false, failures: b.errors };

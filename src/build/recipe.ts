@@ -31,7 +31,7 @@ const ASSET_EXT = new Set(['.glb', '.gltf', '.bin', '.png', '.jpg', '.jpeg', '.w
 const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 120 * 1024 * 1024;
 const MAX_HTML_BYTES = 200 * 1024;
-const KIT_FILES = new Set(['gw-adapter.js', 'gw-kit.js']);
+const KIT_FILES = new Set(['gw-adapter.js', 'gw-kit.js', 'gw-art.js']);
 
 function sha256(file: string): string {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -70,7 +70,7 @@ function guardPlugin(workspace: string, paths: RecipePaths): esbuild.Plugin {
           if (!isInside(fs.realpathSync.native(srcRoot), real)) return { errors: [{ text: `Import "${spec}" resolves outside src` }] };
           return { path: real };
         }
-        return { errors: [{ text: `Only "three", "three/addons/...", ./gw-adapter.js, ./gw-kit.js and your own src files can be imported (got "${spec}")` }] };
+        return { errors: [{ text: `Only "three", "three/addons/...", ./gw-adapter.js, ./gw-kit.js, ./gw-art.js and your own src files can be imported (got "${spec}")` }] };
       });
     },
   };

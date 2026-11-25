@@ -64,3 +64,25 @@ Problems found and fixed:
 Observed, not changed: whisper small.en took 4.6–6.7 s per child turn (base.en is ~1.2 s warm).
 
 Automated after the fixes: typecheck clean, 47 unit tests, `npm run smoke` 39/39.
+
+## Art kit for AI-built games — 2026-11-25
+
+Reviewing the live builds showed that generated games inherit the kit's camera, lights and HUD
+but build every character and building from scratch (Splat City: flat boxes on a very dark
+street). New `game-kit/gw-art.js` (allowed by the build recipe, readable by the builder):
+
+- `createWorld({ look })` / `setLook()`: nine bright presets (day, sunset, night, spooky, space,
+  underwater, snow, desert, candy) with a gradient sky and stars.
+- `makeCharacter`: kid (cap, bow, space suit), monster (googly eyes, horns, antenna), robot,
+  animal (cat, bear, bunny, dog), blob; recolourable, outlined, with `animate()`.
+- Scenery and props: ground surfaces, road, trees (6 kinds), rocks that fill their collision box,
+  lamps, fence, cone, barrel, crate (highlight-ready), buildings (shop, house, tower; lit windows).
+- Goals (pad, flag, portal, chest) and pickups (star, coin, gem, heart).
+- `createBatcher({ vertexColors: true })` merges plain colours into one mesh: the gallery with 13
+  characters dropped from ~600 to ~330 draw calls.
+
+The starter (what every new game begins from) is now a little village built from the kit, and
+GAME-KIT.md plus the authoring prompt tell the builder to start from the art kit. Gallery game:
+`fixtures/games/kit-gallery` (`node scripts/capture.mjs <out> fixtures/games/kit-gallery`);
+frames in `docs/kit/`. Smoke gained "kit starter builds and passes host verification" (40/40).
+Not yet checked with a live Claude build.

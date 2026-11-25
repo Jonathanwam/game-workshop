@@ -185,7 +185,19 @@ export function detailTexture({ base = '#565D76', patch = '#5f6780', patch2 = '#
 // ---------------------------------------------------------------------------------------------
 // Static batching: merge many decorative meshes into one draw call per material.
 // ---------------------------------------------------------------------------------------------
-export function createBatcher() {
+// vertexColors: true also merges every plain, opaque, untextured, non-glowing material into ONE
+// vertex-coloured mesh (much fewer draw calls; per-part roughness becomes one shared value).
+const vcMats = new Map();
+function vcMaterial(rough) {
+  const k = rough.toFixed(2);
+  if (!vcMats.has(k)) vcMats.set(k, new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: rough, metalness: 0 }));
+  return vcMats.get(k);
+}
+function plainColour(m) {
+  return m && m.isMeshStandardMaterial && !m.map && !m.transparent && !m.vertexColors && !m.userData.noOutline && !m.userData.keep && (!m.emissive || m.emissiveIntensity === 0 || m.emissive.getHex() === 0) && m.metalness < 0.3;
+}
+
+export function createBatcher({ vertexColors = false, rough = 0.55 } = {}) {
   const groups = new Map();
   const tmp = new THREE.Matrix4();
   return {
@@ -193,12 +205,19 @@ export function createBatcher() {
     add(object, { cast = true, receive = true, relativeTo = null } = {}) {
       object.updateMatrixWorld(true);
       object.traverse((o) => {
-        if (!o.isMesh || o.userData.isOutline) return;
-        const key = `${o.material.uuid}|${cast}|${receive}`;
-        if (!groups.has(key)) groups.set(key, { material: o.material, cast, receive, geos: [] });
+        if (!o.isMesh || o.userData.isOutline || o.isInstancedMesh) return;
+        const vc = vertexColors && plainColour(o.material);
+        const key = vc ? `vc|${cast}|${receive}` : `${o.material.uuid}|${cast}|${receive}`;
+        if (!groups.has(key)) groups.set(key, { material: vc ? vcMaterial(rough) : o.material, cast, receive, geos: [] });
         let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
         for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
         if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((g.attributes.position.count) * 2), 2));
+        if (vc) {
+          const n = g.attributes.position.count, c = o.material.color, col = new Float32Array(n * 3);
+          const src = g.attributes.color;
+          for (let i = 0; i < n; i++) col.set(src ? [src.getX(i) * c.r, src.getY(i) * c.g, src.getZ(i) * c.b] : [c.r, c.g, c.b], i * 3);
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        }
         tmp.copy(o.matrixWorld);
         if (relativeTo) tmp.premultiply(relativeTo);
         g.applyMatrix4(tmp);
@@ -214,6 +233,7 @@ export function createBatcher() {
           const n = g.attributes.position.count; const c = new Float32Array(n * 3).fill(1);
           g.setAttribute('color', new THREE.BufferAttribute(c, 3));
         }
+        if (!withColor) for (const g of geos) if (g.attributes.color) g.deleteAttribute('color');
         const merged = mergeGeometries(geos, false);
         geos.forEach((g) => g.dispose());
         if (!merged) continue;
@@ -230,10 +250,10 @@ export function createBatcher() {
 }
 
 // Merge a character's non-animated meshes per material (keeps pivots named in `keep` separate).
-export function mergeStatic(group, keep = ['leg', 'arm']) {
+export function mergeStatic(group, keep = ['leg', 'arm'], { vertexColors = false, rough = 0.5 } = {}) {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  const batch = createBatcher();
+  const batch = createBatcher({ vertexColors, rough });
   for (const child of [...group.children]) {
     if (keep.includes(child.name)) continue;
     batch.add(child, { relativeTo: inv });
@@ -264,7 +284,7 @@ function hullMaterial(color, thickness, opacity = 1) {
 // Navy contour lines around a character: back-face hulls pushed out along normals.
 export function outline(object3d, { thickness = 0.022, color = PALETTE.navy } = {}) {
   const meshes = [];
-  object3d.traverse((o) => { if (o.isMesh && !o.userData.noOutline && !o.userData.isOutline) meshes.push(o); });
+  object3d.traverse((o) => { if (o.isMesh && !o.userData.noOutline && !o.material.userData.noOutline && !o.userData.isOutline) meshes.push(o); });
   for (const o of meshes) {
     const s = o.getWorldScale(new THREE.Vector3());
     const avg = (s.x + s.y + s.z) / 3 || 1;

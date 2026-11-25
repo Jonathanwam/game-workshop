@@ -40,7 +40,11 @@ export async function runCapture(): Promise<void> {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gw-capture-'));
   const builtDir = process.env.GW_CAPTURE_DIR;
   let poses: Array<Pose & { steps?: { frames: number; input: Record<string, boolean> }[] }> = POSES;
-  if (builtDir) {
+  if (builtDir && fs.existsSync(path.join(builtDir, 'src', 'main.js'))) {
+    // A game source folder (e.g. the kit starter): build it with the trusted recipe first.
+    const built = await buildGame(builtDir, path.join(tmp, 'dist'), { threeDir: resources.threeDir, kitDir: resources.kitDir });
+    if (!built.ok) { console.log(`BUILD FAILED ${built.errors.join('; ')}`); app.exit(1); return; }
+  } else if (builtDir) {
     copyTree(builtDir, path.join(tmp, 'dist'));
   } else {
     const variant = process.env.GW_CAPTURE_VARIANT || 'mars-jump';

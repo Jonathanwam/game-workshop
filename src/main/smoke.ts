@@ -84,6 +84,12 @@ export async function runSmoke(d: Deps): Promise<void> {
     check('fixture builds with the trusted recipe', built.ok, built.ok ? `${built.manifest!.files.length} files in ${built.ms} ms` : built.errors.join('; '));
     const v0 = await verifyArtifact({ artifactDir: path.join(tmp, 'dist'), sourceDir: path.join(ws, 'src'), previewFile: path.join(outDir, 'phase0-preview.jpg') });
     check('fixture passes host verification (ready, movement, checkpoint, probes, frame)', v0.ok, v0.ok ? `ready ${v0.evidence.readyMs} ms, moved ${v0.evidence.movement.distance} (${v0.evidence.movement.input}), ${v0.evidence.renderedPixels.distinctColors} colour groups` : v0.failures.join('; '));
+    // Every new AI-built game starts from the kit starter, so it must build and pass the same checks.
+    const sws = path.join(tmp, 'starter');
+    copyTree(path.join(resources.kitDir, 'starter'), sws);
+    const sb = await buildGame(sws, path.join(tmp, 'starter-dist'), { threeDir: resources.threeDir, kitDir: resources.kitDir });
+    const sv = sb.ok ? await verifyArtifact({ artifactDir: path.join(tmp, 'starter-dist'), sourceDir: path.join(sws, 'src'), previewFile: path.join(outDir, 'starter-preview.jpg') }) : null;
+    check('kit starter (art kit example) builds and passes host verification', !!sv?.ok, sv ? (sv.ok ? `probes ${sv.evidence.probes.map((p) => `${p.name}:${p.ok}`).join(', ')}; ${sv.evidence.renderedPixels.distinctColors} colour groups` : sv.failures.join('; ')) : sb.errors.join('; '));
     // Direct pause/resume and event round trip in a sandboxed view.
     {
       const key = 'smoke-p0';
