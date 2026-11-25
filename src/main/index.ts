@@ -27,7 +27,8 @@ app.setAppUserModelId('com.gameworkshop.family');
 if (process.env.GW_DATA_DIR) app.setPath('userData', process.env.GW_DATA_DIR);
 
 const SMOKE = process.argv.includes('--smoke');
-const gotLock = SMOKE || app.requestSingleInstanceLock();
+const CAPTURE = process.argv.includes('--capture');
+const gotLock = SMOKE || CAPTURE || app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 
 let win: BrowserWindow | null = null;
@@ -469,6 +470,7 @@ function lastSnapshotLabel(id: string): string | undefined {
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 app.whenReady().then(async () => {
+  if (CAPTURE) { const { runCapture } = await import('./capture'); await runCapture(); return; }
   const root = ensureDir(dataRoot());
   store = new Store(new Db(path.join(root, 'workshop.db')));
   installId = store.getSetting<string>('installId') ?? (() => { const id = crypto.randomBytes(16).toString('hex'); store.setSetting('installId', id); return id; })();
