@@ -3,15 +3,18 @@ import { app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 
+// The build output folder this process runs from (out/ for the parent's copy, out-dev/ for tests).
+export function outDir(): string { return path.resolve(__dirname, '..'); }
+
 export function appRoot(): string {
-  // out/main/index.js -> repo root (dev) or resources/app.asar (packaged).
-  return path.resolve(__dirname, '..', '..');
+  // <out>/main/index.js -> repo root (dev) or resources/app.asar (packaged).
+  return path.resolve(outDir(), '..');
 }
 
 // Files that native tools (esbuild, Blender, whisper) must read from real disk live outside asar.
 export function unpackedRoot(): string {
   if (app.isPackaged) return path.join(process.resourcesPath, 'bundle');
-  return path.join(appRoot(), 'out');
+  return outDir();
 }
 
 export const resources = {
@@ -20,10 +23,10 @@ export const resources = {
   get fixturesDir() { return path.join(unpackedRoot(), 'fixtures'); },
   get nativeDir() { return path.join(unpackedRoot(), 'native'); },
   get recipesDir() { return path.join(unpackedRoot(), 'recipes'); },
-  get rendererIndex() { return path.join(appRoot(), 'out', 'renderer', 'index.html'); },
-  get preloadWorkshop() { return path.join(appRoot(), 'out', 'preload', 'workshop.js'); },
-  get preloadGame() { return path.join(appRoot(), 'out', 'preload', 'game.js'); },
-  get workerEntry() { return path.join(appRoot(), 'out', 'worker', 'index.js'); },
+  get rendererIndex() { return path.join(outDir(), 'renderer', 'index.html'); },
+  get preloadWorkshop() { return path.join(outDir(), 'preload', 'workshop.js'); },
+  get preloadGame() { return path.join(outDir(), 'preload', 'game.js'); },
+  get workerEntry() { return path.join(outDir(), 'worker', 'index.js'); },
   get claudeExecutable(): string | undefined {
     const candidates = app.isPackaged
       ? [path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe')]

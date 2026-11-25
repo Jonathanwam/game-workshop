@@ -111,6 +111,14 @@ function ProviderTab({ v, token, update, reload, setStatus }: { v: ParentView; t
   const [test, setTest] = useState<Record<string, string>>({});
   return (
     <section>
+      <h3>Helper style</h3>
+      <label>How the helper talks with your child
+        <select value={s.conversationMode} onChange={(e) => void update({ conversationMode: e.target.value as PS['conversationMode'] })} data-testid="mode">
+          <option value="basic">Basic – quick picture questions, builds fast</option>
+          <option value="planner">Planner – game-design questions that make your child think and plan</option>
+        </select>
+      </label>
+      <p className="hint">Both modes ask one short question at a time, read aloud. Planner mode asks about goals, challenges and why, compares ideas, recaps the plan before building, and asks testing questions after play.</p>
       <h3>AI provider</h3>
       <label>Provider for new turns and builds
         <select value={s.provider} onChange={(e) => void update({ provider: e.target.value as PS['provider'] })} data-testid="provider">

@@ -58,6 +58,29 @@ export function fakeTurn(c: DialogueContext): Partial<ConversationTurn> {
     return { action: 'ask', headline: 'Tell me more', spokenText: 'What should change here? Tap the thing in the game, or tell me.' };
   }
 
+  // After-play reflection.
+  if (c.afterPlay && !c.childText) {
+    const a = c.afterPlay;
+    const hard = a.hurt >= 3 || a.defeats > 0;
+    return {
+      action: 'ask', headline: 'How was it?',
+      spokenText: a.levelsCleared.length
+        ? `You cleared ${a.levelsCleared[0]}! What should we change next?`
+        : hard ? 'Those zombies caught you a lot! Should they be slower, or should you get a power-up?' : 'What did you like best? Is there anything you want to change?',
+      choices: [{ id: 'slower', label: 'Slower zombies', picture: '🐢🧟', color: 'grass' }, { id: 'mars', label: 'New level', picture: '🪐', color: 'fire' }, { id: 'perfect', label: "It's perfect", picture: '🌟', color: 'sun' }],
+    };
+  }
+
+  // Planner mode: plan the goal first, and explain the comparison.
+  if (c.mode === 'planner' && !c.playable && !facts.has('goal') && facts.size === 0 && !has(t, 'you pick', 'just build')) {
+    return {
+      action: 'ask', headline: "Let's plan it!",
+      spokenText: "Neat idea! Let's plan it like a game designer. What is the goal: reach the end of the level, or survive as long as you can and beat your best time?",
+      designFacts: [{ key: 'idea', value: c.childText.slice(0, 160) || 'a new game', source: 'child' }],
+      choices: [{ id: 'reach-end', label: 'Reach the end', picture: '🏁', color: 'grass' }, { id: 'survive', label: 'Survive longest', picture: '⏱️', color: 'night' }],
+    };
+  }
+
   // Build failure fixture.
   if (c.playable && has(t, 'broken', 'break it')) {
     return { action: 'proposeRevision', headline: 'Trying it!', spokenText: 'Okay, I will try that change and test it.', revision: { change: 'TEST: broken update' } };

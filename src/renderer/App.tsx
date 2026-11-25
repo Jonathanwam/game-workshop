@@ -7,7 +7,7 @@ import { Robot, type Mood } from './components/Robot';
 import { MicButton, HearAgain, ChoiceCards, HoldButton } from './components/Controls';
 import { BuildPanel, ReadyPanel, FailurePanel, IdeaPanel, Home } from './components/Panels';
 import { ParentSettings } from './components/ParentSettings';
-import type { PictureChoice } from '../shared/contracts';
+import type { PictureChoice, PlayStats } from '../shared/contracts';
 import type { BootState, ProjectSummary } from '../shared/ipc';
 
 const SESSION = Math.random().toString(36).slice(2, 8);
@@ -27,6 +27,8 @@ export function App() {
   const recorder = useRef(new Recorder());
   const recTimer = useRef<number | null>(null);
   const pendingChoice = useRef<PictureChoice | null>(null);
+  const reqCounter = useRef(0);
+  const [pickedChoice, setPickedChoice] = useState<string | null>(null);
 
   // ---- speaking -----------------------------------------------------------------------------
   const speak = useCallback(async (text: string) => {
@@ -95,13 +97,14 @@ export function App() {
   }, [refreshBoot, speak]);
 
   // ---- recording and sending ----------------------------------------------------------------
-  const send = useCallback(async (text: string, opts: { source: 'voice' | 'choice' | 'typed'; choice?: PictureChoice; uncertain?: boolean; snapshotId?: string }) => {
+  const send = useCallback(async (text: string, opts: { source: 'voice' | 'choice' | 'typed' | 'event'; choice?: PictureChoice; uncertain?: boolean; snapshotId?: string; afterPlay?: PlayStats }) => {
     const cur = sRef.current;
     if (!cur.project) return;
-    const requestId = `${SESSION}-${cur.requestSeq}`;
+    // A fresh id for every Send, taken from a ref so it is never read from a stale render.
+    const requestId = `${SESSION}-${++reqCounter.current}`;
     try {
       const r = await api().turn.send({
-        projectId: cur.project.id, requestId, text, source: opts.source, choice: opts.choice ? { id: opts.choice.id, label: opts.choice.label } : undefined,
+        projectId: cur.project.id, requestId, text, source: opts.source, afterPlay: opts.afterPlay, choice: opts.choice ? { id: opts.choice.id, label: opts.choice.label } : undefined,
         snapshotId: opts.snapshotId ?? (cur.play.talking ? cur.play.snapshot?.snapshotId : undefined), pickedObjectId: cur.play.picked?.id ?? null, speechUncertain: opts.uncertain,
       });
       dispatch({ type: 'TURN', turnId: r.turnId, turn: r.turn });
@@ -177,6 +180,7 @@ export function App() {
     speaker.stop();
     cues.tap();
     pendingChoice.current = c;
+    setPickedChoice(c.id);
     dispatch({ type: 'SEND_CHOICE' });
     void send(c.label, { source: 'choice', choice: c });
   }, [send]);
@@ -212,7 +216,16 @@ export function App() {
   const tryChange = () => startPlay({ versionId: s.project?.playable?.versionId, checkpointId: lastCheckpoint.current ?? undefined });
 
   const keepPlaying = async () => { speaker.stop(); await api().play.highlight(null); await api().play.resume(); dispatch({ type: 'PLAY_RESUMED' }); void api().play.focus(); };
-  const backToWorkshop = async () => { speaker.stop(); await api().play.close(); dispatch({ type: 'PLAY_CLOSED' }); };
+  const backToWorkshop = async () => {
+    speaker.stop();
+    const stats = await api().play.close();
+    dispatch({ type: 'PLAY_CLOSED' });
+    // After real play, the helper starts a short reflection: what was fun, what to change.
+    if (stats && stats.seconds >= 15 && !isBuilding(sRef.current)) {
+      dispatch({ type: 'SEND_CHOICE' });
+      await send('', { source: 'event', afterPlay: stats });
+    }
+  };
   const retry = async () => { if (s.job) { await api().jobs.retry(s.job.jobId); void speak('Okay! Starting again.'); } };
 
   // ---- smoke-test hook (only with ?smoke=1): calls the same handlers a tap would -------------
@@ -270,10 +283,10 @@ export function App() {
             </div>
           </section>
           <section className="stage-panel">
-            {turn?.choices?.length && s.voice !== 'thinking' && !building ? (
+            {turn?.choices?.length && !building ? (
               <div className="pick">
                 <h2 className="pick-title">Pick one!</h2>
-                <ChoiceCards choices={turn.choices} onPick={onChoice} disabled={s.voice === 'listening'} />
+                <ChoiceCards choices={turn.choices} onPick={onChoice} disabled={s.voice === 'listening' || s.voice === 'thinking' || s.voice === 'sending'} picked={s.voice === 'thinking' ? pickedChoice : null} />
               </div>
             ) : building && s.job ? (
               <BuildPanel job={s.job} />

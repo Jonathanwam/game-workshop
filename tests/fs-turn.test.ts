@@ -82,4 +82,16 @@ describe('scripted demo dialogue', () => {
     expect(t.action).toBe('ask');
     expect(t.choices?.length).toBe(2);
   });
+
+  it('reflects after play with ideas tied to what happened', () => {
+    const t = fakeTurn({ ...ctx('', null), afterPlay: { versionNumber: 1, seconds: 60, levelsPlayed: ['City Streets'], levelsCleared: [], hurt: 4, defeats: 1, pickups: 0, jumpsBlocked: [] } });
+    expect(t.action).toBe('ask');
+    expect(t.spokenText).toMatch(/caught you/);
+    expect(t.choices?.length).toBe(3);
+  });
+  it('planner mode asks a design question about the goal first', () => {
+    const t = fakeTurn({ ...ctx('I want a zombie shooter', null), playable: null, mode: 'planner' });
+    expect(t.headline).toMatch(/plan/i);
+    expect(t.spokenText).toMatch(/goal/);
+  });
 });

@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { GameInstance } from './instance';
 import { gameSession, serveDir, unserve, GAME_SCHEME } from './protocol';
-import { GameState, GameplaySnapshot, SceneObject, type GameEvent } from '../../shared/contracts';
+import { GameState, GameplaySnapshot, SceneObject, type GameEvent, type PlayStats } from '../../shared/contracts';
 import { boundEvents, rankObjects } from '../../shared/context';
 import type { Store, VersionRow } from '../store';
 import { resources } from '../resources';
@@ -19,6 +19,7 @@ export class PlayController {
   private paused = false;
   private bounds = { x: 0, y: 0, width: 800, height: 600 };
   private lastLevel: string | undefined;
+  private stats: (PlayStats & { started: number }) | null = null;
   onStatus: ((s: PlayStatus) => void) | null = null;
   onGameEvent: ((e: GameEvent) => void) | null = null;
   onPicked: ((id: string | null) => void) | null = null;
@@ -53,7 +54,8 @@ export class PlayController {
     this.view = view;
     const inst = new GameInstance(view.webContents, { projectId: v.project_id, versionId: v.id, servedKey: this.key, purpose: 'play' });
     this.inst = inst;
-    inst.onEvent = (e) => { if (e.type === 'level_start' || e.type === 'level_clear') void this.refreshLevel(); this.onGameEvent?.(e); };
+    this.stats = { started: Date.now(), versionNumber: v.number, seconds: 0, levelsPlayed: [], levelsCleared: [], hurt: 0, defeats: 0, pickups: 0, jumpsBlocked: [] };
+    inst.onEvent = (e) => { this.track(e); if (e.type === 'level_start' || e.type === 'level_clear') void this.refreshLevel(); this.onGameEvent?.(e); };
     inst.onPicked = (id) => this.onPicked?.(id);
     inst.onFatal = (msg) => this.onCrash?.(msg);
     this.win.contentView.addChildView(view);
@@ -90,6 +92,25 @@ export class PlayController {
     if (!this.inst) return;
     try { const st = GameState.parse(await this.inst.request('getState', undefined, 2000)); this.lastLevel = st.levelId; } catch { /* ignore */ }
     this.emit();
+  }
+
+  private track(e: GameEvent): void {
+    const s = this.stats;
+    if (!s) return;
+    const add = (arr: string[], v: string | undefined) => { if (v && !arr.includes(v) && arr.length < 8) arr.push(v); };
+    if (e.type === 'level_start') add(s.levelsPlayed, e.label);
+    if (e.type === 'level_clear') add(s.levelsCleared, e.label);
+    if (e.type === 'hurt') s.hurt++;
+    if (e.type === 'defeat') s.defeats++;
+    if (e.type === 'pickup') s.pickups++;
+    if (e.type === 'jump_blocked') add(s.jumpsBlocked, e.label);
+  }
+
+  // Summary of this play session (for the after-play chat). Excludes paused talk time roughly.
+  sessionStats(): PlayStats | null {
+    if (!this.stats) return null;
+    const { started, ...rest } = this.stats;
+    return { ...rest, seconds: Math.round((Date.now() - started) / 1000) };
   }
 
   private emit(): void { this.onStatus?.(this.status()); }
@@ -152,7 +173,9 @@ export class PlayController {
 
   isCurrentInstance(playInstanceId: string): boolean { return this.inst?.id === playInstanceId; }
 
-  async close(): Promise<void> {
+  async close(): Promise<PlayStats | null> {
+    const stats = this.sessionStats();
+    this.stats = null;
     if (this.inst) { this.store.markSnapshotsStale(this.inst.id); this.inst.dispose(); }
     if (this.view) {
       try { this.win.contentView.removeChildView(this.view); } catch { /* ignore */ }
@@ -161,6 +184,7 @@ export class PlayController {
     if (this.key) unserve(this.key);
     this.view = null; this.inst = null; this.key = null; this.version = null; this.paused = false;
     this.emit();
+    return stats;
   }
 }
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const outDir = path.join(root, 'out', 'native');
+const outDir = path.join(root, process.env.GW_OUT || 'out', 'native');
 mkdirSync(outDir, { recursive: true });
 
 const windir = process.env.SystemRoot || 'C:\\Windows';

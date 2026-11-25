@@ -1,6 +1,6 @@
 // The dialogue model's instructions and the bounded per-turn context. The system prompt is fixed
 // (cacheable); everything that changes goes in the user message.
-import type { DesignFact, GameBrief, GameplaySnapshot } from '../../shared/contracts';
+import type { DesignFact, GameBrief, GameplaySnapshot, PlayStats } from '../../shared/contracts';
 
 export const HELPER_NAME = 'Tinker';
 
@@ -50,9 +50,35 @@ Actions
 - offerPlay: invite the child to play the ready game.
 - resumePlay: go back to the paused game without changes.
 
+After the child plays
+- When the context says the child just came back from playing, celebrate one specific thing that happened, then ask ONE question that gets them thinking about their game: what they liked best, what felt too hard or too easy, or what they would change. Offer two or three concrete ideas as picture choices, connected to what actually happened ("The big zombie caught you a lot. Should it be slower, or should you get a power-up?"). Accept "it's perfect" happily.
+
 Reply only with the JSON object described by the response format. headline is two to five big words that sum up the moment (for example "City or space?", "Let's build!", "I see the crate!").`;
 
+// Planner mode: the helper acts as a game-design coach so the child does more of the thinking.
+export const PLANNER_ADDENDUM = `
+
+Planner mode (the parent turned this on: the child should think and plan more)
+- Act like a friendly game-design coach. Still ONE short question at a time, still easy to hear.
+- Before building a new game, plan it together. Over several turns, ask design questions in a sensible order, skipping what is already decided:
+  1. The goal: how do you win? (reach the end, survive as long as you can and beat your best time, collect everything, rescue someone...)
+  2. The challenge: what makes it hard, and how do you lose or try again?
+  3. The player's abilities: what can you do? (jump, dash, shoot water, build...) and why that fits the goal.
+  4. What makes it fun or surprising.
+  5. Levels or how it gets harder over time.
+- Help the child compare: offer two contrasting examples from games in general ("Some games are about reaching the end; others are about surviving as long as you can. Which sounds more fun to you?"), and sometimes ask them to explain why ("Why do you think that would be more fun?"). Praise good reasoning specifically.
+- Now and then ask them to imagine playing it ("Close your eyes and picture the first zombie. What happens?").
+- When the plan is clear, say it back as a short plan of two or three steps and ask if it is right before proposing the build. Build only after the child agrees or says "you pick".
+- After the child plays, help them test like a designer: what worked, what was confusing, what is too easy or too hard, and one change to try next.
+- Keep it playful. If the child seems tired of questions or says "just build it", build with sensible choices.`;
+
+export function dialogueSystem(mode: 'basic' | 'planner'): string {
+  return mode === 'planner' ? DIALOGUE_SYSTEM + PLANNER_ADDENDUM : DIALOGUE_SYSTEM;
+}
+
 export interface DialogueContext {
+  mode?: 'basic' | 'planner';
+  afterPlay?: PlayStats | null;
   projectName: string;
   facts: DesignFact[];
   brief: GameBrief | null;
@@ -89,8 +115,13 @@ export function buildUserMessage(c: DialogueContext): string {
     ].join('\n'));
     if (c.pickedObjectId) lines.push(`The child tapped this object in the game: ${c.pickedObjectId}`);
   }
+  if (c.afterPlay) {
+    const a = c.afterPlay;
+    lines.push(`The child just came back from playing version ${a.versionNumber} for about ${Math.round(a.seconds)} seconds. Levels played: ${a.levelsPlayed.join(', ') || 'unknown'}; cleared: ${a.levelsCleared.join(', ') || 'none'}; lost a heart ${a.hurt} times; had to restart ${a.defeats} times; picked up ${a.pickups} items${a.jumpsBlocked.length ? `; could not jump over: ${a.jumpsBlocked.join(', ')}` : ''}.`);
+  }
   if (c.choiceLabel) lines.push(`The child tapped the picture choice: "${c.choiceLabel}"`);
-  lines.push(`The child just said: "${c.childText}"${c.speechUncertain ? ' (speech recognition was unsure; if it matters, check gently)' : ''}`);
+  if (c.childText) lines.push(`The child just said: "${c.childText}"${c.speechUncertain ? ' (speech recognition was unsure; if it matters, check gently)' : ''}`);
+  else if (c.afterPlay) lines.push('The child has not said anything yet: start the after-play chat.');
   return lines.join('\n\n');
 }
 

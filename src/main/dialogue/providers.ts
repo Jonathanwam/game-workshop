@@ -1,7 +1,7 @@
 // Dialogue providers. Each returns an untrusted turn object plus usage; the engine validates it.
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
-import { DIALOGUE_SYSTEM, TURN_JSON_SCHEMA, buildUserMessage, type DialogueContext } from './prompt';
+import { dialogueSystem, TURN_JSON_SCHEMA, buildUserMessage, type DialogueContext } from './prompt';
 import { fakeTurn } from './fakeScript';
 
 export interface RawTurnResult {
@@ -27,7 +27,7 @@ export function anthropicDialogue(apiKey: string, model: string): DialogueProvid
         const res = await client.messages.create({
           model,
           max_tokens: 4000,
-          system: [{ type: 'text', text: DIALOGUE_SYSTEM, cache_control: { type: 'ephemeral' } }],
+          system: [{ type: 'text', text: dialogueSystem(ctx.mode ?? 'basic'), cache_control: { type: 'ephemeral' } }],
           // Short spoken replies: low effort keeps latency down. Thinking cannot be disabled on
           // this model; effort is the control.
           output_config: { effort: 'low', format: { type: 'json_schema', schema: TURN_JSON_SCHEMA as unknown as Record<string, unknown> } },
@@ -64,7 +64,7 @@ export function openaiDialogue(apiKey: string, model: string, safetyIdentifier: 
       try {
         const res = await client.responses.create({
           model,
-          instructions: DIALOGUE_SYSTEM,
+          instructions: dialogueSystem(ctx.mode ?? 'basic'),
           input: buildUserMessage(ctx),
           store: false,
           safety_identifier: safetyIdentifier,

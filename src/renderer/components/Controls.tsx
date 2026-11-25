@@ -55,11 +55,11 @@ export function HearAgain({ onTap, disabled, compact }: { onTap: () => void; dis
 
 const COLORS: Record<string, string> = { sky: '#7cc8ff', sun: '#ffd43b', grass: '#8fdc7a', berry: '#c79bff', night: '#3b3f8f', sand: '#f3c98b', sea: '#4fc3e8', fire: '#ff8a5c' };
 
-export function ChoiceCards({ choices, onPick, disabled, small }: { choices: PictureChoice[]; onPick: (c: PictureChoice) => void; disabled?: boolean; small?: boolean }) {
+export function ChoiceCards({ choices, onPick, disabled, small, picked }: { choices: PictureChoice[]; onPick: (c: PictureChoice) => void; disabled?: boolean; small?: boolean; picked?: string | null }) {
   return (
     <div className={`choices ${small ? 'choices-small' : ''}`} role="group" aria-label="Picture choices">
       {choices.map((c, i) => (
-        <button key={c.id} className="choice" onClick={() => onPick(c)} disabled={disabled} aria-label={c.label} data-testid={`choice-${c.id}`}>
+        <button key={c.id} className={`choice ${picked === c.id ? "choice-picked" : picked ? "choice-dim" : ""}`} onClick={() => onPick(c)} disabled={disabled} aria-label={c.label} data-testid={`choice-${c.id}`}>
           <span className="choice-art" style={{ background: `radial-gradient(circle at 50% 35%, #ffffff55, transparent 60%), ${COLORS[c.color ?? ['sky', 'berry', 'grass'][i % 3]]}` }}>
             <span className="choice-emoji">{c.picture}</span>
           </span>

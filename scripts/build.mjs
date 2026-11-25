@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const out = path.join(root, 'out');
+const out = path.join(root, process.env.GW_OUT || 'out');
 const only = process.argv.slice(2);
 const want = (k) => only.length === 0 || only.includes(k);
 
@@ -44,10 +44,10 @@ if (want('assets')) {
 
 if (want('native')) {
   const need = ['GameWorkshopBuildSupervisor.exe', 'GameWorkshopSpeech.exe'].some((f) => !existsSync(path.join(out, 'native', f)));
-  if (need || only.includes('native')) execFileSync(process.execPath, [path.join(root, 'scripts/build-native.mjs')], { stdio: 'inherit' });
+  if (need || only.includes('native')) execFileSync(process.execPath, [path.join(root, 'scripts/build-native.mjs')], { stdio: 'inherit', env: { ...process.env, GW_OUT: path.relative(root, out) } });
 }
 
 if (want('renderer')) {
-  await viteBuild({ configFile: path.join(root, 'vite.config.mjs'), logLevel: 'warn' });
+  await viteBuild({ configFile: path.join(root, 'vite.config.mjs'), logLevel: 'warn', build: { outDir: path.join(out, 'renderer') } });
   console.log('built renderer');
 }

@@ -1,7 +1,7 @@
 // The dialogue engine: everything between the child's words and a validated, applied turn.
 // Order: dedupe -> empty/uncertain checks -> local safety -> personal-info redaction -> limits ->
 // provider call -> schema + length + content validation -> apply (facts, brief, job) -> reply.
-import { ConversationTurn, GameBrief, type GameplaySnapshot, type PictureChoice } from '../../shared/contracts';
+import { ConversationTurn, GameBrief, type GameplaySnapshot, type PictureChoice, type PlayStats } from '../../shared/contracts';
 import { checkChildContent, isEmojiPicture, redactPersonalInfo } from '../../shared/safety';
 import { estimateUsd } from '../../shared/pricing';
 import { stripNulls, HELPER_NAME, type DialogueContext } from './prompt';
@@ -12,8 +12,9 @@ export interface ChildInput {
   projectId: string;
   requestId: string; // generated per Send tap; duplicate sends are answered once
   text: string;
-  source: 'voice' | 'choice' | 'typed';
+  source: 'voice' | 'choice' | 'typed' | 'event';
   choice?: { id: string; label: string };
+  afterPlay?: PlayStats; // the child just came back from playing: start a reflection chat
   snapshotId?: string;
   pickedObjectId?: string | null;
   speechUncertain?: boolean;
@@ -37,6 +38,7 @@ export interface EngineDeps {
   submitBuild: (args: { projectId: string; idempotencyKey: string; kind: 'new' | 'revision'; brief?: GameBrief; revision?: RevisionInput }) => { jobId: string; created: boolean } | { error: string };
   activeJob: (projectId: string) => { stage: string; phrase: string } | null;
   isCurrentPlay: (playInstanceId: string) => boolean;
+  mode?: () => 'basic' | 'planner';
 }
 
 export interface RevisionInput {
@@ -80,7 +82,7 @@ export class DialogueEngine {
   private async process(input: ChildInput): Promise<TurnOutcome> {
     const { store } = this.deps;
     const raw = (input.text ?? '').replace(/\[(BLANK_AUDIO|MUSIC|NOISE|INAUDIBLE)[^\]]*\]|\((?:music|noise|silence)\)/gi, '').trim();
-    if (!raw && !input.choice) {
+    if (!raw && !input.choice && !input.afterPlay) {
       return { turnId: '', turn: { action: 'ask', spokenText: "I didn't hear that. Tap the button and try again!", headline: 'Try again?' }, local: 'empty' };
     }
 
@@ -91,10 +93,10 @@ export class DialogueEngine {
       return this.local(input.projectId, SAFE_REDIRECT, 'blocked');
     }
     const { text: childText } = redactPersonalInfo(raw);
-    store.addTurn(input.projectId, 'child', childText, { source: input.source, choice: input.choice?.id, snapshotId: input.snapshotId });
+    store.addTurn(input.projectId, 'child', childText || (input.afterPlay ? '[came back from playing the game]' : ''), { source: input.source, choice: input.choice?.id, snapshotId: input.snapshotId, afterPlay: input.afterPlay });
 
     // A confirmation of a pending proposal (made when speech was uncertain).
-    const pending = store.getUi<{ turn: ConversationTurn; snapshotId?: string }>(`pending:${input.projectId}`);
+    const pending = input.afterPlay ? undefined : store.getUi<{ turn: ConversationTurn; snapshotId?: string }>(`pending:${input.projectId}`);
     if (pending) {
       store.setUi(`pending:${input.projectId}`, null);
       const yes = input.choice?.id === 'yes' || /\b(yes|yeah|yep|right|correct|uh huh|sure|ok(ay)?)\b/i.test(raw);
@@ -118,6 +120,8 @@ export class DialogueEngine {
     const lastJob = store.latestJob(input.projectId);
     const project = store.project(input.projectId)!;
     const ctx: DialogueContext = {
+      mode: this.deps.mode?.() ?? 'basic',
+      afterPlay: input.afterPlay ?? null,
       projectName: project.name,
       facts: store.facts(input.projectId),
       brief: store.brief(input.projectId),

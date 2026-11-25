@@ -29,7 +29,7 @@ interface Deps {
 type Check = { name: string; ok: boolean; detail?: string; ms?: number };
 
 export async function runSmoke(d: Deps): Promise<void> {
-  const outDir = process.env.GW_SMOKE_OUT || path.join(appRoot(), 'out', 'smoke');
+  const outDir = process.env.GW_SMOKE_OUT || path.join(appRoot(), 'test-results', 'smoke');
   fs.mkdirSync(outDir, { recursive: true });
   const checks: Check[] = [];
   const t0 = Date.now();
@@ -142,10 +142,11 @@ export async function runSmoke(d: Deps): Promise<void> {
     let s1 = await st();
     check('one concrete question with picture choices', s1.action === 'ask' && (s1.choices?.length ?? 0) >= 2, `${s1.headline}: ${s1.reply} [${s1.choices}]`);
     await shot('03-question-choices');
+    const beforeChoice = s1.reply;
     await R(`window.__gwSmoke.choose('both')`);
     await idle();
     s1 = await st();
-    check('picture choice accepted', s1.action === 'ask', s1.reply);
+    check('picture choice right after a spoken turn gets a new answer (no repeated question)', s1.action === 'ask' && s1.reply !== beforeChoice, s1.reply);
     const pid = d.store.getUi<string>('currentProject')!;
 
     // "You pick" -> proposeBuild -> exactly one job, even if the turn is applied twice.

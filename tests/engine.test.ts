@@ -132,4 +132,13 @@ describe('dialogue engine', () => {
     expect((await e2.handle(input('hi'))).local).toBe('setup');
     expect(calls.length).toBe(0);
   });
+
+  it('starts an after-play reflection with the session stats and the chosen mode', async () => {
+    const e = engine(() => ({ ...build, action: 'ask', brief: null, spokenText: 'The big zombie caught you a lot! Slower, or a power-up?' }), { mode: () => 'planner' });
+    const stats = { versionNumber: 1, seconds: 95, levelsPlayed: ['City Streets'], levelsCleared: [], hurt: 5, defeats: 1, pickups: 2, jumpsBlocked: [] };
+    const r = await e.handle({ projectId, requestId: 'after', text: '', source: 'event', afterPlay: stats });
+    expect(r.local).toBeUndefined();
+    expect(calls[0].afterPlay).toEqual(stats);
+    expect(calls[0].mode).toBe('planner');
+  });
 });

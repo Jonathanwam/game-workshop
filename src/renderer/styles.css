@@ -75,6 +75,9 @@ button:disabled { cursor: default; opacity: .5; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 22px; flex: 1; }
 .choice { display: flex; flex-direction: column; border: 5px solid #fff; border-radius: 34px; padding: 0; background: var(--sun); overflow: hidden; box-shadow: 0 8px 22px #16213a22; min-height: 260px; transition: transform .1s; }
 .choice:hover:not(:disabled) { transform: translateY(-4px) rotate(-.5deg); }
+.choice:disabled { opacity: 1; }
+.choice-picked { outline: 6px solid var(--blue); transform: scale(1.03); }
+.choice-dim { opacity: .45 !important; }
 .choice-art { flex: 1; display: grid; place-items: center; min-height: 160px; }
 .choice-emoji { font-size: clamp(80px, 9vw, 150px); line-height: 1; font-family: "Segoe UI Emoji", sans-serif; filter: drop-shadow(0 6px 6px #0003); }
 .choice-label { font-size: clamp(30px, 2.8vw, 48px); font-weight: 900; padding: 14px 10px 18px; background: var(--sun); }

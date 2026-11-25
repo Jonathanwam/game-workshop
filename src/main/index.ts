@@ -15,7 +15,7 @@ import { anthropicDialogue, openaiDialogue, fakeDialogue, testAnthropic, testOpe
 import { SpeechService } from './speech';
 import { resources, dataRoot, ensureDir } from './resources';
 import { redactPersonalInfo } from '../shared/safety';
-import { DEFAULT_CLAUDE_MODEL, type ConversationTurn, type ParentSettings } from '../shared/contracts';
+import { DEFAULT_CLAUDE_MODEL, PlayStats, type ConversationTurn, type ParentSettings } from '../shared/contracts';
 import type { BootState, HostEvent, JobView, ParentView, ProjectView, SnapshotSummary } from '../shared/ipc';
 import { buildGame } from '../build/recipe';
 import { verifyArtifact } from './game/verifier';
@@ -226,7 +226,8 @@ function registerIpc(): void {
     if (!input || typeof input.projectId !== 'string' || !store.project(input.projectId)) throw new Error('Bad turn');
     const clean: ChildInput = {
       projectId: input.projectId, requestId: String(input.requestId).slice(0, 64), text: String(input.text ?? '').slice(0, 600),
-      source: input.source === 'choice' ? 'choice' : input.source === 'typed' ? 'typed' : 'voice',
+      source: input.source === 'choice' ? 'choice' : input.source === 'typed' ? 'typed' : input.source === 'event' ? 'event' : 'voice',
+      afterPlay: input.source === 'event' && input.afterPlay ? PlayStats.parse(input.afterPlay) : undefined,
       choice: input.choice ? { id: String(input.choice.id).slice(0, 32), label: String(input.choice.label).slice(0, 24) } : undefined,
       snapshotId: input.snapshotId ? String(input.snapshotId) : undefined, pickedObjectId: input.pickedObjectId ? String(input.pickedObjectId).slice(0, 64) : null,
       speechUncertain: !!input.speechUncertain,
@@ -263,7 +264,7 @@ function registerIpc(): void {
     return lastSnapshot;
   });
   handle('play.resume', () => play.resume());
-  handle('play.close', async () => { await play.close(); store.setUi('screen', 'workshop'); });
+  handle('play.close', async () => { const stats = await play.close(); store.setUi('screen', 'workshop'); return stats; });
   handle('play.highlight', (id: string | null) => play.highlight(id));
   handle('play.pickMode', (on: boolean) => play.setPickMode(!!on));
   handle('play.focus', () => play.focus());
@@ -488,6 +489,7 @@ app.whenReady().then(async () => {
     moderate: (text) => { const s = currentSettings(); const k = secrets.get('openai'); return s.provider === 'openai' && k ? openaiModerate(k, text) : Promise.resolve(true); },
     submitBuild: (a) => jobs.submit(a), activeJob: (pid) => { const j = store.activeJob(pid); return j ? { stage: j.stage, phrase: store.jobEvents(j.id).at(-1)?.phrase ?? '' } : null; },
     isCurrentPlay: (id) => play.isCurrentInstance(id),
+    mode: () => currentSettings().conversationMode,
   });
   registerIpc();
   createWindow();

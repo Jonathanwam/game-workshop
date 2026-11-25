@@ -258,6 +258,8 @@ export const DEFAULT_OPENAI_MODEL = 'gpt-5.5';
 
 export const ParentSettings = z.object({
   provider: ProviderId.default('fake'),
+  // basic: quick picture questions. planner: a game-design coach that asks thinking questions.
+  conversationMode: z.enum(['basic', 'planner']).default('basic'),
   anthropicModel: z.string().max(80).default(DEFAULT_CLAUDE_MODEL),
   openaiModel: z.string().max(80).default(DEFAULT_OPENAI_MODEL),
   openaiChildUseApproved: z.boolean().default(false),
@@ -282,4 +284,16 @@ export const ParentSettings = z.object({
 export type ParentSettings = z.infer<typeof ParentSettings>;
 
 export const ImportedSkill = z.object({ id: z.string(), name: z.string().max(80), fileName: z.string().max(200), text: z.string().max(40000), enabled: z.boolean(), scope: z.enum(['global', 'project']), projectId: z.string().optional() });
+export const PlayStats = z.object({
+  versionNumber: z.number().int(),
+  seconds: z.number().nonnegative(),
+  levelsPlayed: z.array(z.string().max(32)).max(12),
+  levelsCleared: z.array(z.string().max(32)).max(12),
+  hurt: z.number().int().nonnegative(),
+  defeats: z.number().int().nonnegative(),
+  pickups: z.number().int().nonnegative(),
+  jumpsBlocked: z.array(z.string().max(60)).max(8),
+});
+export type PlayStats = z.infer<typeof PlayStats>;
+
 export type ImportedSkill = z.infer<typeof ImportedSkill>;
