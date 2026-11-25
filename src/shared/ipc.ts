@@ -48,7 +48,7 @@ export interface ParentView {
   keys: { anthropic: { set: boolean; hint: string }; openai: { set: boolean; hint: string } };
   secureStorage: boolean;
   voices: string[];
-  speech: { whisper: boolean; models: string[]; dir: string };
+  speech: { whisper: boolean; models: string[]; dir: string; kokoro: boolean; ttsInUse: 'kokoro' | 'windows' };
   blender: { detected: string | null };
   usage: { today: { requests: number; usd: number }; month: { requests: number; usd: number }; byProvider: { provider: string; model: string; requests: number; usd: number }[] };
   effectiveInstructions: { text: string; hash: string; sources: { layer: string; name: string; chars: number }[] };

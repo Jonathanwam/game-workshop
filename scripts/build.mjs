@@ -14,12 +14,13 @@ const want = (k) => only.length === 0 || only.includes(k);
 
 const common = {
   bundle: true, platform: 'node', format: 'cjs', target: 'node22', sourcemap: 'linked', logLevel: 'warning',
-  external: ['electron', 'esbuild', '@anthropic-ai/claude-agent-sdk'],
+  external: ['electron', 'esbuild', '@anthropic-ai/claude-agent-sdk', 'sherpa-onnx-node'],
 };
 
 if (want('main')) {
   await build({ ...common, entryPoints: [path.join(root, 'src/main/index.ts')], outfile: path.join(out, 'main/index.js') });
   await build({ ...common, entryPoints: [path.join(root, 'src/worker/index.ts')], outfile: path.join(out, 'worker/index.js') });
+  await build({ ...common, entryPoints: [path.join(root, 'src/voice/index.ts')], outfile: path.join(out, 'voice/index.js') });
   for (const p of ['workshop', 'game']) {
     await build({ ...common, sourcemap: false, entryPoints: [path.join(root, `src/preload/${p}.ts`)], outfile: path.join(out, `preload/${p}.js`) });
   }

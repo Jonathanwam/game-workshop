@@ -24,25 +24,47 @@ export const cues = {
   pause: () => { tone(494, 0, 0.1, 'square', 0.06); tone(392, 0.09, 0.12, 'square', 0.06); },
 };
 
+// Plays a reply as a sequence of sentences: the first sentence starts as soon as its audio is
+// ready while later ones are still being generated. Hear it again replays the whole sequence.
 class Speaker {
   private audio: HTMLAudioElement | null = null;
-  private lastUrl: string | null = null;
+  private urls: string[] = [];
+  private gen = 0;
   onEnd: (() => void) | null = null;
 
-  play(wav: ArrayBuffer): Promise<void> {
+  async playSequence(parts: Promise<ArrayBuffer>[], onFirst?: () => void): Promise<void> {
     this.stop();
-    if (this.lastUrl) URL.revokeObjectURL(this.lastUrl);
-    this.lastUrl = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
-    return this.replay();
+    const myGen = ++this.gen;
+    this.urls.forEach((u) => URL.revokeObjectURL(u));
+    this.urls = [];
+    let first = true;
+    for (const p of parts) {
+      let wav: ArrayBuffer;
+      try { wav = await p; } catch { continue; }
+      if (myGen !== this.gen) return;
+      const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      this.urls.push(url);
+      if (first) { first = false; onFirst?.(); }
+      await this.playUrl(url, myGen);
+      if (myGen !== this.gen) return;
+    }
   }
 
-  replay(): Promise<void> {
-    if (!this.lastUrl || audioFlags.muted) return Promise.resolve();
+  play(wav: ArrayBuffer): Promise<void> { return this.playSequence([Promise.resolve(wav)]); }
+
+  async replay(): Promise<void> {
+    if (!this.urls.length || audioFlags.muted) return;
     this.stop();
-    const a = new Audio(this.lastUrl);
+    const myGen = ++this.gen;
+    for (const u of [...this.urls]) { await this.playUrl(u, myGen); if (myGen !== this.gen) return; }
+  }
+
+  private playUrl(url: string, myGen: number): Promise<void> {
+    if (audioFlags.muted || myGen !== this.gen) return Promise.resolve();
+    const a = new Audio(url);
     this.audio = a;
     return new Promise((resolve) => {
-      const done = () => { if (this.audio === a) this.audio = null; this.onEnd?.(); resolve(); };
+      const done = () => { if (this.audio === a) this.audio = null; resolve(); };
       a.onended = done; a.onerror = done;
       a.play().catch(done);
     });
@@ -51,8 +73,21 @@ class Speaker {
   get speaking(): boolean { return !!this.audio && !this.audio.paused; }
 
   stop(): void {
-    if (this.audio) { const a = this.audio; this.audio = null; a.onended = null; a.onerror = null; a.pause(); this.onEnd?.(); }
+    this.gen++;
+    if (this.audio) { const a = this.audio; this.audio = null; a.onended = null; a.onerror = null; a.pause(); }
+    this.onEnd?.();
   }
+}
+
+// Split a reply into sentences (short fragments are merged) for low-latency speech.
+export function splitSentences(text: string): string[] {
+  const raw = text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const s of raw) {
+    if (out.length && (out[out.length - 1].length < 14 || out.length >= 4)) out[out.length - 1] += ` ${s}`;
+    else out.push(s);
+  }
+  return out.length ? out : [text];
 }
 
 export const speaker = new Speaker();

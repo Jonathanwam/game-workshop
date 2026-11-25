@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import { api } from './api';
 import { reducer, initialState, canPlay, isBuilding, type UiState } from './state/machine';
 import { Recorder, MicError } from './audio/recorder';
-import { cues, speaker, audioFlags } from './audio/sound';
+import { cues, speaker, audioFlags, splitSentences } from './audio/sound';
 import { Robot, type Mood } from './components/Robot';
 import { MicButton, HearAgain, ChoiceCards, HoldButton } from './components/Controls';
 import { BuildPanel, ReadyPanel, FailurePanel, IdeaPanel, Home } from './components/Panels';
@@ -34,13 +34,19 @@ export function App() {
   const speak = useCallback(async (text: string) => {
     if (!text) return;
     try {
-      const wav = await api().speech.speak(text);
-      if (sRef.current.voice === 'listening' || sRef.current.voice === 'sending') return; // never talk over the child
-      dispatch({ type: 'SPEAK_START' });
-      await speaker.play(wav);
+      // Request every sentence at once (the voice engine queues them) and start playing the
+      // first as soon as it is ready.
+      const parts = splitSentences(text).map((p) => api().speech.speak(p));
+      await speaker.playSequence(parts, () => {
+        if (sRef.current.voice === 'listening' || sRef.current.voice === 'sending') { speaker.stop(); return; } // never talk over the child
+        dispatch({ type: 'SPEAK_START' });
+      });
     } catch { /* text stays on screen */ }
     dispatch({ type: 'SPEAK_END' });
   }, []);
+
+  // Replays the current reply. Every sentence is cached by the host, so this is instant.
+  const hearAgain = useCallback((text: string) => speak(text), [speak]);
 
   // ---- boot and host events -------------------------------------------------------------------
   const refreshBoot = useCallback(async () => {
@@ -272,7 +278,7 @@ export function App() {
             {s.heard && s.voice === 'thinking' && <p className="heard">“{s.heard}”</p>}
             <p className="reply" data-testid="reply">{bodyText}</p>
             <div className="talk-actions">
-              <HearAgain onTap={() => { if (s.voice === 'speaking') speaker.stop(); else if (turn) void speak(turn.spokenText); }} disabled={!turn || s.voice === 'listening' || s.voice === 'thinking'} />
+              <HearAgain onTap={() => { if (s.voice === 'speaking') speaker.stop(); else if (turn) void hearAgain(turn.spokenText); }} disabled={!turn || s.voice === 'listening' || s.voice === 'thinking'} />
               <MicButton voice={s.voice} onTap={onMic} level={level} label={s.project.playable && !building ? 'Change something' : undefined} />
               {boot?.typedInputAllowed && (
                 <form className="typed" onSubmit={(e) => { e.preventDefault(); onTyped(); }}>
@@ -303,7 +309,7 @@ export function App() {
       )}
       {s.screen === 'play' && (
         <PlayScreen s={s} level={level} onMic={onMic} onKeepPlaying={keepPlaying} onBack={backToWorkshop} onChoice={onChoice}
-          onHear={() => { if (turn) void speak(turn.spokenText); }} onTryChange={tryChange} onPickMode={(on) => api().play.pickMode(on)} />
+          onHear={() => { if (turn) void hearAgain(turn.spokenText); }} onTryChange={tryChange} onPickMode={(on) => api().play.pickMode(on)} />
       )}
       {parentOpen && <ParentSettings projectId={s.project?.id} onClose={() => { setParentOpen(false); void refreshBoot(); }} />}
     </div>

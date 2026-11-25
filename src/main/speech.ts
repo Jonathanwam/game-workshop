@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
+import { utilityProcess, type UtilityProcess } from 'electron';
 import { resources, dataRoot, ensureDir } from './resources';
 
 export interface Transcript { text: string; uncertain: boolean; engine: string; ms: number }
@@ -154,12 +155,75 @@ function whisperCli(dir: string, model: string, wavFile: string): Promise<string
 }
 
 // ---------------------------------------------------------------------------------------------
+// Kokoro neural voice (local, free) in its own utility process with the model kept loaded.
+class KokoroVoice {
+  private proc: UtilityProcess | null = null;
+  private ready: Promise<void> | null = null;
+  private seq = 1;
+  private pending = new Map<number, { resolve: (b: Buffer) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
+  lastError = '';
+
+  static modelDir(speechDir: string): string { return path.join(speechDir, 'tts', 'kokoro-en-v0_19'); }
+  static available(speechDir: string): boolean { return fs.existsSync(path.join(KokoroVoice.modelDir(speechDir), 'model.onnx')) && fs.existsSync(resources.voiceEntry); }
+
+  ensure(speechDir: string): Promise<void> {
+    if (this.proc && this.ready) return this.ready;
+    const proc = utilityProcess.fork(resources.voiceEntry, [], { serviceName: 'Game Workshop Voice', stdio: 'ignore', env: minimalEnv() });
+    this.proc = proc;
+    this.ready = new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('Kokoro voice took too long to load')), 60000);
+      proc.on('message', (m: { type: string; id?: number; wav?: Uint8Array; message?: string }) => {
+        if (m.type === 'started') proc.postMessage({ type: 'init', modelDir: KokoroVoice.modelDir(speechDir), threads: Math.max(2, Math.min(6, os.cpus().length - 2)) });
+        else if (m.type === 'ready') { clearTimeout(t); resolve(); }
+        else if (m.type === 'audio' || m.type === 'error') {
+          if (m.type === 'error' && m.id === -1) { clearTimeout(t); this.lastError = m.message ?? ''; reject(new Error(m.message)); return; }
+          const p = this.pending.get(m.id!);
+          if (!p) return;
+          this.pending.delete(m.id!); clearTimeout(p.timer);
+          if (m.type === 'audio') p.resolve(Buffer.from(m.wav!)); else p.reject(new Error(m.message));
+        }
+      });
+      proc.on('exit', () => {
+        clearTimeout(t);
+        for (const [, p] of this.pending) { clearTimeout(p.timer); p.reject(new Error('voice process stopped')); }
+        this.pending.clear();
+        if (this.proc === proc) { this.proc = null; this.ready = null; }
+        reject(new Error('voice process stopped'));
+      });
+    });
+    this.ready.catch(() => { this.ready = null; try { proc.kill(); } catch { /* ignore */ } });
+    return this.ready;
+  }
+
+  async speak(speechDir: string, text: string, sid: number, speed: number): Promise<Buffer> {
+    await this.ensure(speechDir);
+    const id = this.seq++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('voice timeout')); }, 30000);
+      this.pending.set(id, { resolve, reject, timer });
+      this.proc!.postMessage({ type: 'speak', id, text, sid, speed });
+    });
+  }
+
+  stop(): void { try { this.proc?.kill(); } catch { /* ignore */ } this.proc = null; this.ready = null; }
+}
+
+// Text the voice should read: no emoji or markup.
+export function speakableText(text: string): string {
+  return text.replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '').replace(/[*_#<>`]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+// ---------------------------------------------------------------------------------------------
 export class SpeechService {
+  private kokoro = new KokoroVoice();
   private helper = new SpeechHelper();
   private whisper = new WhisperServer();
   private ttsCache = new Map<string, Buffer>();
 
-  constructor(private settings: () => { sttEngine: 'whisper' | 'windows'; whisperModel: string; whisperDir: string; ttsVoice: string; ttsRate: number }) {}
+  constructor(private settings: () => { sttEngine: 'whisper' | 'windows'; whisperModel: string; whisperDir: string; ttsVoice: string; ttsRate: number; ttsEngine: 'kokoro' | 'windows'; kokoroVoice: number; kokoroSpeed: number }) {}
+
+  kokoroAvailable(): boolean { return KokoroVoice.available(this.whisperDir()); }
+  ttsEngineInUse(): 'kokoro' | 'windows' { return this.settings().ttsEngine === 'kokoro' && this.kokoroAvailable() ? 'kokoro' : 'windows'; }
 
   whisperDir(): string { return this.settings().whisperDir || resources.defaultSpeechDir; }
 
@@ -172,18 +236,25 @@ export class SpeechService {
 
   warm(): void {
     const s = this.settings();
+    if (this.ttsEngineInUse() === 'kokoro') void this.kokoro.ensure(this.whisperDir()).catch(() => undefined);
     if (s.sttEngine === 'whisper' && this.status().whisper) void this.whisper.ensure(this.whisperDir(), s.whisperModel).catch(() => undefined);
   }
 
   voices(): Promise<string[]> { return this.helper.voices(); }
 
-  async speak(text: string): Promise<Buffer> {
+  async speak(rawText: string): Promise<Buffer> {
     const s = this.settings();
-    const key = `${s.ttsVoice}|${s.ttsRate}|${text}`;
+    const text = speakableText(rawText) || '…';
+    const engine = this.ttsEngineInUse();
+    const key = `${engine}|${s.kokoroVoice}|${s.kokoroSpeed}|${s.ttsVoice}|${s.ttsRate}|${text}`;
     const hit = this.ttsCache.get(key);
     if (hit) return hit;
-    const voice = s.ttsVoice || (await this.defaultVoice());
-    const buf = await this.helper.speak(text, voice, s.ttsRate);
+    let buf: Buffer | null = null;
+    if (engine === 'kokoro') {
+      try { buf = await this.kokoro.speak(this.whisperDir(), text, s.kokoroVoice, s.kokoroSpeed); }
+      catch { buf = null; } // fall back to the Windows voice
+    }
+    if (!buf) buf = await this.helper.speak(text, s.ttsVoice || (await this.defaultVoice()), s.ttsRate);
     this.ttsCache.set(key, buf);
     if (this.ttsCache.size > 40) this.ttsCache.delete(this.ttsCache.keys().next().value!);
     return buf;
@@ -226,5 +297,5 @@ export class SpeechService {
     try { return await fn(f); } finally { fs.rmSync(f, { force: true }); }
   }
 
-  stop(): void { this.helper.stop(); this.whisper.stop(); }
+  stop(): void { this.helper.stop(); this.whisper.stop(); this.kokoro.stop(); }
 }

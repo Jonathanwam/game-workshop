@@ -357,7 +357,7 @@ async function parentView(projectId?: string): Promise<ParentView> {
     keys: { anthropic: secrets.describe('anthropic'), openai: secrets.describe('openai') },
     secureStorage: secrets.selfTest(),
     voices: await speech.voices(),
-    speech: speech.status(),
+    speech: { ...speech.status(), kokoro: speech.kokoroAvailable(), ttsInUse: speech.ttsEngineInUse() },
     blender: { detected: detectBlender(s.blenderPath) },
     usage: { today: pick(store.usageSince(day.getTime())), month: pick(store.usageSince(month.getTime())), byProvider: store.usageByProvider(month.getTime()) },
     effectiveInstructions: ins,
@@ -478,7 +478,7 @@ app.whenReady().then(async () => {
   fs.rmSync(path.join(root, 'tmp-audio'), { recursive: true, force: true });
   const interrupted = store.markInterruptedOnStartup();
   if (interrupted.length) store.diag('warn', 'jobs', `${interrupted.length} build(s) were interrupted by a restart; the last verified versions are unchanged.`);
-  speech = new SpeechService(() => { const s = currentSettings(); return { sttEngine: s.sttEngine, whisperModel: s.whisperModel, whisperDir: s.whisperDir, ttsVoice: s.ttsVoice, ttsRate: s.ttsRate }; });
+  speech = new SpeechService(() => { const s = currentSettings(); return { sttEngine: s.sttEngine, whisperModel: s.whisperModel, whisperDir: s.whisperDir, ttsVoice: s.ttsVoice, ttsRate: s.ttsRate, ttsEngine: s.ttsEngine, kokoroVoice: s.kokoroVoice, kokoroSpeed: s.kokoroSpeed }; });
   jobs = new JobManager(store, launchConfig);
   jobs.secretFor = (p) => (p === 'fake' ? null : secrets.get(p));
   jobs.onEvent = (projectId, event) => send({ kind: 'job', projectId, event });

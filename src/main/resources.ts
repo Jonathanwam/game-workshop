@@ -27,6 +27,7 @@ export const resources = {
   get preloadWorkshop() { return path.join(outDir(), 'preload', 'workshop.js'); },
   get preloadGame() { return path.join(outDir(), 'preload', 'game.js'); },
   get workerEntry() { return path.join(outDir(), 'worker', 'index.js'); },
+  get voiceEntry() { return path.join(outDir(), 'voice', 'index.js'); },
   get claudeExecutable(): string | undefined {
     const candidates = app.isPackaged
       ? [path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe')]

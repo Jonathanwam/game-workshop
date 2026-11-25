@@ -266,6 +266,9 @@ export const ParentSettings = z.object({
   sttEngine: z.enum(['whisper', 'windows']).default('whisper'),
   whisperModel: z.enum(['base.en', 'small.en']).default('base.en'),
   whisperDir: z.string().max(400).default(''),
+  ttsEngine: z.enum(['kokoro', 'windows']).default('kokoro'),
+  kokoroVoice: z.number().int().min(0).max(10).default(1),
+  kokoroSpeed: z.number().min(0.7).max(1.3).default(0.95),
   ttsVoice: z.string().max(120).default(''),
   ttsRate: z.number().int().min(-5).max(5).default(0),
   typedInputAllowed: z.boolean().default(false),
@@ -297,3 +300,6 @@ export const PlayStats = z.object({
 export type PlayStats = z.infer<typeof PlayStats>;
 
 export type ImportedSkill = z.infer<typeof ImportedSkill>;
+
+// Kokoro v0.19 speaker ids (sherpa-onnx kokoro-en-v0_19).
+export const KOKORO_VOICES = ['Mixed', 'Bella', 'Nicole', 'Sarah', 'Sky', 'Adam', 'Michael', 'Emma (British)', 'Isabella (British)', 'George (British)', 'Lewis (British)'];

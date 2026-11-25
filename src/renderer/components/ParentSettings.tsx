@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { ParentView } from '../../shared/ipc';
-import type { ParentSettings as PS } from '../../shared/contracts';
+import { KOKORO_VOICES, type ParentSettings as PS } from '../../shared/contracts';
 import { speaker } from '../audio/sound';
 
 type Tab = 'provider' | 'tools' | 'speech' | 'instructions' | 'projects' | 'diagnostics';
@@ -71,13 +71,26 @@ function SettingsBody({ token, projectId }: { token: string; projectId?: string 
               </select>
             </label>
             <p className="hint">Whisper folder: {v.speech.dir}</p>
-            <label>Voice
+            <label>Voice engine
+              <select value={s.ttsEngine} onChange={(e) => void update({ ttsEngine: e.target.value as PS['ttsEngine'] })}>
+                <option value="kokoro">Kokoro natural voice (on this PC){v.speech.kokoro ? '' : ' – not installed'}</option>
+                <option value="windows">Windows voice</option>
+              </select>
+            </label>
+            <p className="hint">In use now: {v.speech.ttsInUse === 'kokoro' ? 'Kokoro' : 'Windows voice'}. If Kokoro fails, the Windows voice is used automatically.</p>
+            <label>Kokoro voice
+              <select value={s.kokoroVoice} onChange={(e) => void update({ kokoroVoice: Number(e.target.value) })}>
+                {KOKORO_VOICES.map((n, i) => <option key={n} value={i}>{n}</option>)}
+              </select>
+            </label>
+            <label>Kokoro speed <input type="range" min={0.7} max={1.3} step={0.05} value={s.kokoroSpeed} onChange={(e) => void update({ kokoroSpeed: Number(e.target.value) })} /></label>
+            <label>Windows voice
               <select value={s.ttsVoice} onChange={(e) => void update({ ttsVoice: e.target.value })}>
                 <option value="">Default</option>
                 {v.voices.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
-            <label>Speaking speed <input type="range" min={-5} max={5} value={s.ttsRate} onChange={(e) => void update({ ttsRate: Number(e.target.value) })} /></label>
+            <label>Windows voice speed <input type="range" min={-5} max={5} value={s.ttsRate} onChange={(e) => void update({ ttsRate: Number(e.target.value) })} /></label>
             <button className="secondary" onClick={async () => { const w = await api().parent.testVoice(token); await speaker.play(w); }}>🔊 Test the voice</button>
             <p className="hint">To test the microphone, close this window and tap Tap to talk. Raw recordings are never saved; they are deleted right after transcription.</p>
           </section>

@@ -110,10 +110,15 @@ export async function runSmoke(d: Deps): Promise<void> {
 
     // ---- Phase 2: on-device speech round trip (installed voice -> whisper), no audio kept.
     if (d.speech.status().whisper) {
+      const ttsStart = Date.now();
       const spoken = await d.speech.speak('I want a zombie game in the city with a big slow zombie.');
+      check(`reply voice (${d.speech.ttsEngineInUse()})`, spoken.length > 1000, `${Math.round(spoken.length / 1024)} KB WAV in ${Date.now() - ttsStart} ms (first call may include model load)`);
+      const t2 = Date.now();
+      await d.speech.speak('Want a little jump over it?');
+      check('voice latency for one short sentence', true, `${Date.now() - t2} ms`);
       const tStart = Date.now();
       const heard = await d.speech.transcribe(resampleWav16k(spoken));
-      check('on-device speech round trip (Windows voice -> whisper)', /zombie/i.test(heard.text) && /city/i.test(heard.text), `${heard.engine}: "${heard.text}" in ${Date.now() - tStart} ms (first call includes model load)`);
+      check('on-device speech round trip (reply voice -> whisper)', /zombie/i.test(heard.text) && /city/i.test(heard.text), `${heard.engine}: "${heard.text}" in ${Date.now() - tStart} ms (first call includes model load)`);
       const again = Date.now();
       const heard2 = await d.speech.transcribe(resampleWav16k(await d.speech.speak('Make the jump bigger.')));
       check('warm whisper latency', /jump/i.test(heard2.text), `"${heard2.text}" in ${Date.now() - again} ms`);

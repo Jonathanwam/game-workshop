@@ -20,6 +20,7 @@ Recorded in Phase 0 (2026-11-24) on the family PC: Windows 11 Home 10.0.26200, A
 | openai | 7.64.0 | Optional backend (Responses API). |
 | zod | 4.6.7 | Contract validation everywhere. |
 | whisper.cpp | release b5907, `whisper-bin-x64` | On-device STT; models ggml-base.en (148 MB) and ggml-small.en (488 MB). |
+| sherpa-onnx-node | 1.13.8 (pinned with its win-x64 package) | Local Kokoro TTS (kokoro-en-v0_19, fp32, 11 voices) in the "Game Workshop Voice" utility process. 1.13.x is used because 2.x dropped the built-in espeak phonemizer this model needs. |
 | Windows helpers | C# 5 via .NET Framework 4.x `csc.exe` | `GameWorkshopBuildSupervisor.exe` (Job Object) and `GameWorkshopSpeech.exe` (SAPI voices). |
 | Blender (optional) | 5.1 | Detected at `C:\Program Files\Blender Foundation\Blender 5.1\blender.exe`. |
 
@@ -31,7 +32,7 @@ Recorded in Phase 0 (2026-11-24) on the family PC: Windows 11 Home 10.0.26200, A
 - **Worker supervision**: builds run in an Electron utility process ("Game Workshop Build Worker"). The host assigns it to the supervisor's kill-on-close Job Object and only then sends `start`, so every descendant (Claude Agent SDK `claude.exe`, esbuild, Blender) is inside the job. Ending `GameWorkshopBuildSupervisor.exe` in Task Manager terminates the whole tree; the host marks the job interrupted and offers a clean retry.
 - **Credentials**: Windows DPAPI through Electron `safeStorage` (`secrets.json` holds only ciphertext). Keys are passed in memory to the provider client (main process) or to the worker over the utility-process message port; only the Agent SDK subprocess receives the Anthropic key in its environment, and its built-in tools are disabled. Build tools get a minimal environment.
 - **Authoring tools**: no shell. The agent can list/read/write/edit files inside the job workspace (with canonical path checks), run the trusted build recipe, ask the host to test the build, report progress, run the vetted Blender prop recipe (JSON parameters only), and finish.
-- **Speech**: whisper.cpp `whisper-server` kept warm on 127.0.0.1 (fallback `whisper-cli`, then the Windows recognizer); TTS through installed SAPI voices. Raw audio exists only in memory or a temp file deleted right after transcription.
+- **Speech**: whisper.cpp `whisper-server` kept warm on 127.0.0.1 (fallback `whisper-cli`, then the Windows recognizer); TTS through the local Kokoro neural voice (sherpa-onnx, about 0.65-1x real time on this CPU, spoken sentence by sentence so the first sentence starts while the rest is generated), with installed SAPI voices as the fallback. The int8 Kokoro model was measured slower (~1.9-3x real time) on this Zen 2 CPU, so the fp32 model is used. Raw audio exists only in memory or a temp file deleted right after transcription.
 - **Dialogue**: Claude Messages API with structured outputs (`output_config.format`, effort `low`) because Opus 5.5 rejects forced tool choice. The host re-validates every turn (zod schema, length limits, emoji-only pictures, content checks). Server-side refusal fallbacks are deliberately **not** enabled for the child-facing dialogue: a refusal ends in a gentle redirect rather than a retry on another model.
 
 ## Windows prerequisites
