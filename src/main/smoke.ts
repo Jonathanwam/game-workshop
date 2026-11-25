@@ -108,6 +108,21 @@ export async function runSmoke(d: Deps): Promise<void> {
     }
     if (process.argv.includes('--phase0')) { finish(0); return; }
 
+    // ---- Phase 2: on-device speech round trip (installed voice -> whisper), no audio kept.
+    if (d.speech.status().whisper) {
+      const spoken = await d.speech.speak('I want a zombie game in the city with a big slow zombie.');
+      const tStart = Date.now();
+      const heard = await d.speech.transcribe(resampleWav16k(spoken));
+      check('on-device speech round trip (Windows voice -> whisper)', /zombie/i.test(heard.text) && /city/i.test(heard.text), `${heard.engine}: "${heard.text}" in ${Date.now() - tStart} ms (first call includes model load)`);
+      const again = Date.now();
+      const heard2 = await d.speech.transcribe(resampleWav16k(await d.speech.speak('Make the jump bigger.')));
+      check('warm whisper latency', /jump/i.test(heard2.text), `"${heard2.text}" in ${Date.now() - again} ms`);
+      const leftovers = fs.existsSync(path.join(process.env.GW_DATA_DIR ?? '', 'tmp-audio')) ? fs.readdirSync(path.join(process.env.GW_DATA_DIR ?? '', 'tmp-audio')).length : 0;
+      check('no raw recordings kept on disk', leftovers === 0, `${leftovers} files`);
+    } else {
+      check('on-device speech round trip', true, 'skipped: whisper not installed on this PC');
+    }
+
     // ---- Phase 1+: the scripted story through the real UI handlers.
     await shot('01-home');
     await R('window.__gwSmoke.newProject()');
@@ -303,4 +318,19 @@ export async function runSmoke(d: Deps): Promise<void> {
     await shot('zz-failure');
     finish(1);
   }
+}
+
+// Convert the helper's 22.05 kHz mono PCM16 WAV to the 16 kHz the recorder produces.
+function resampleWav16k(wav: Buffer): Buffer {
+  const rate = wav.readUInt32LE(24);
+  let off = 12;
+  while (off < wav.length - 8 && wav.toString('ascii', off, off + 4) !== 'data') off += 8 + wav.readUInt32LE(off + 4);
+  const data = wav.subarray(off + 8, off + 8 + wav.readUInt32LE(off + 4));
+  const n = Math.floor(data.length / 2);
+  const outN = Math.floor((n * 16000) / rate);
+  const out = Buffer.alloc(44 + outN * 2);
+  for (let i = 0; i < outN; i++) out.writeInt16LE(data.readInt16LE(Math.min(n - 1, Math.floor((i * rate) / 16000)) * 2), 44 + i * 2);
+  out.write('RIFF', 0); out.writeUInt32LE(36 + outN * 2, 4); out.write('WAVEfmt ', 8); out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(16000, 24); out.writeUInt32LE(32000, 28); out.writeUInt16LE(2, 32); out.writeUInt16LE(16, 34); out.write('data', 36); out.writeUInt32LE(outN * 2, 40);
+  return out;
 }
