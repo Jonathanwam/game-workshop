@@ -1,0 +1,11 @@
+node_modules/
+out/
+dist/
+.speech/
+.native-build/
+*.zip
+!fixtures/**/*.zip
+.vite/
+coverage/
+test-results/
+.data/

@@ -1,0 +1,7 @@
+{
+  "_comment": "Fixture variants used by the fake provider and tests. Each variant writes src/config.js; 'broken' also replaces src/main.js with a failing build.",
+  "city": { "title": "Zombie Dash", "levels": ["city"], "jumpVelocity": 6.0, "crateHeight": 1.2, "checkpointSchema": 1, "fastZombieSpeed": 4.4, "bigZombieSpeed": 1.7 },
+  "mars": { "title": "Zombie Dash", "levels": ["city", "mars"], "jumpVelocity": 6.0, "crateHeight": 1.2, "checkpointSchema": 1, "fastZombieSpeed": 4.4, "bigZombieSpeed": 1.7 },
+  "mars-jump": { "title": "Zombie Dash", "levels": ["city", "mars"], "jumpVelocity": 8.2, "crateHeight": 1.2, "checkpointSchema": 1, "fastZombieSpeed": 4.4, "bigZombieSpeed": 1.7 },
+  "mars-schema2": { "title": "Zombie Dash", "levels": ["city", "mars"], "jumpVelocity": 8.2, "crateHeight": 1.2, "checkpointSchema": 2, "fastZombieSpeed": 4.4, "bigZombieSpeed": 1.7 }
+}

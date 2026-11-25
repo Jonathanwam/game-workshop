@@ -1,0 +1,56 @@
+// Locations of bundled resources (dev checkout vs packaged app) and per-user data.
+import { app } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+
+export function appRoot(): string {
+  // out/main/index.js -> repo root (dev) or resources/app.asar (packaged).
+  return path.resolve(__dirname, '..', '..');
+}
+
+// Files that native tools (esbuild, Blender, whisper) must read from real disk live outside asar.
+export function unpackedRoot(): string {
+  if (app.isPackaged) return path.join(process.resourcesPath, 'bundle');
+  return path.join(appRoot(), 'out');
+}
+
+export const resources = {
+  get kitDir() { return path.join(unpackedRoot(), 'game-kit'); },
+  get threeDir() { return path.join(unpackedRoot(), 'vendor', 'three'); },
+  get fixturesDir() { return path.join(unpackedRoot(), 'fixtures'); },
+  get nativeDir() { return path.join(unpackedRoot(), 'native'); },
+  get recipesDir() { return path.join(unpackedRoot(), 'recipes'); },
+  get rendererIndex() { return path.join(appRoot(), 'out', 'renderer', 'index.html'); },
+  get preloadWorkshop() { return path.join(appRoot(), 'out', 'preload', 'workshop.js'); },
+  get preloadGame() { return path.join(appRoot(), 'out', 'preload', 'game.js'); },
+  get workerEntry() { return path.join(appRoot(), 'out', 'worker', 'index.js'); },
+  get claudeExecutable(): string | undefined {
+    const candidates = app.isPackaged
+      ? [path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe')]
+      : [path.join(appRoot(), 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe')];
+    return candidates.find((c) => fs.existsSync(c));
+  },
+  get esbuildBinary(): string | undefined {
+    const candidates = app.isPackaged
+      ? [path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@esbuild', 'win32-x64', 'esbuild.exe')]
+      : [path.join(appRoot(), 'node_modules', '@esbuild', 'win32-x64', 'esbuild.exe')];
+    return candidates.find((c) => fs.existsSync(c));
+  },
+  // Default whisper.cpp location: <data>/speech, or the dev checkout's .speech folder.
+  get defaultSpeechDir(): string {
+    const dev = path.join(appRoot(), '.speech');
+    if (!app.isPackaged && fs.existsSync(dev)) return dev;
+    return path.join(dataRoot(), 'speech');
+  },
+};
+
+let dataRootOverride: string | null = null;
+export function setDataRoot(p: string): void { dataRootOverride = p; }
+export function dataRoot(): string {
+  return dataRootOverride || process.env.GW_DATA_DIR || app.getPath('userData');
+}
+
+export function ensureDir(p: string): string {
+  fs.mkdirSync(p, { recursive: true });
+  return p;
+}
