@@ -280,7 +280,9 @@ export class SpeechService {
         const r = await this.whisper.transcribe(this.whisperDir(), model, wav);
         return { text: r.text, uncertain: r.uncertain, engine: `whisper ${model}`, ms: Date.now() - t0 };
       } catch {
-        return this.withTempWav(wav, async (f) => ({ text: await whisperCli(this.whisperDir(), model, f), uncertain: false, engine: `whisper-cli ${model}`, ms: Date.now() - t0 }));
+        try {
+          return await this.withTempWav(wav, async (f) => ({ text: await whisperCli(this.whisperDir(), model, f), uncertain: false, engine: `whisper-cli ${model}`, ms: Date.now() - t0 }));
+        } catch { /* fall through to Windows recognition */ }
       }
     }
     return this.withTempWav(wav, async (f) => {

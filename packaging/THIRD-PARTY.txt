@@ -1,0 +1,15 @@
+Game Workshop includes these third-party components, each under its own licence.
+
+Electron (MIT) and Chromium: see LICENSE.electron.txt and LICENSES.chromium.html beside the app.
+React, Vite output, zod, esbuild, Anthropic SDK, MCP SDK (MIT): licence texts inside the app package.
+Three.js (MIT): resources/bundle/vendor/three/LICENSE
+Claude Agent SDK and its claude.exe: (c) Anthropic PBC, all rights reserved; shipped unmodified. Use
+  is subject to https://code.claude.com/docs/en/legal-and-compliance and needs your own API key.
+whisper.cpp and ggml (MIT): https://github.com/ggml-org/whisper.cpp
+Whisper model weights (MIT): https://github.com/openai/whisper
+sherpa-onnx (Apache-2.0): https://github.com/k2-fsa/sherpa-onnx ; ONNX Runtime (MIT)
+Kokoro voice kokoro-en-v0_19 (Apache-2.0): resources/speech/tts/kokoro-en-v0_19/LICENSE
+espeak-ng, used by sherpa-onnx, and its data (GPL-3.0-or-later): source at
+  https://github.com/espeak-ng/espeak-ng and https://github.com/k2-fsa/sherpa-onnx
+SDL2 (zlib)
+Microsoft Visual C++ runtime DLLs: redistributed under the Visual Studio licence terms.

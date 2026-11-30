@@ -40,11 +40,15 @@ export const resources = {
       : [path.join(appRoot(), 'node_modules', '@esbuild', 'win32-x64', 'esbuild.exe')];
     return candidates.find((c) => fs.existsSync(c));
   },
-  // Default whisper.cpp location: <data>/speech, or the dev checkout's .speech folder.
+  // Speech files: the dev checkout's .speech folder; in an installed app, <data>/speech when the
+  // parent installed extra models there, otherwise the files shipped with the installer.
   get defaultSpeechDir(): string {
     const dev = path.join(appRoot(), '.speech');
     if (!app.isPackaged && fs.existsSync(dev)) return dev;
-    return path.join(dataRoot(), 'speech');
+    const own = path.join(dataRoot(), 'speech');
+    const shipped = path.join(process.resourcesPath, 'speech');
+    if (app.isPackaged && !fs.existsSync(path.join(own, 'models')) && fs.existsSync(shipped)) return shipped;
+    return own;
   },
 };
 

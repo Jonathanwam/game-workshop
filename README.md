@@ -21,3 +21,14 @@ npm run typecheck
 ```
 
 Parent Settings: press and hold the gear in the title bar.
+
+## Release (from the development PC)
+
+```
+npm run dist           # dist/Game-Workshop-Setup-<version>.exe (bump "version" in package.json first)
+npm run dist:test      # the whole smoke story inside the packaged app
+```
+
+`npm run dist` needs the speech files in `.speech/` (`scripts/setup-speech.ps1 -Target .speech`) and
+Visual Studio Build Tools (for the C++ runtime DLLs). Private family project: not for public
+distribution.

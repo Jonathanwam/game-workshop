@@ -10,3 +10,4 @@ dist/
 coverage/
 test-results/
 .data/
+*_log.txt

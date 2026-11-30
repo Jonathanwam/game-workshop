@@ -1,7 +1,7 @@
 {
   "name": "game-workshop",
   "productName": "Game Workshop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A family desktop app for making original games by talking to an AI.",
   "main": "out/main/index.js",
@@ -17,7 +17,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:phase0": "node scripts/smoke.mjs --phase0"
+    "smoke:phase0": "node scripts/smoke.mjs --phase0",
+    "dist": "node scripts/package.mjs",
+    "dist:test": "node scripts/test-package.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.332",
@@ -36,6 +38,7 @@
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "6.3.0",
     "electron": "45.5.0",
+    "electron-builder": "26.18.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "7.0.2",
@@ -44,5 +47,92 @@
   },
   "overrides": {
     "sherpa-onnx-win-x64": "1.13.8"
+  },
+  "author": "Game Workshop family project",
+  "build": {
+    "appId": "com.gameworkshop.family",
+    "productName": "Game Workshop",
+    "copyright": "Private family release",
+    "directories": {
+      "output": "dist",
+      "buildResources": "packaging"
+    },
+    "npmRebuild": false,
+    "asar": true,
+    "files": [
+      "package.json",
+      "out/main/**",
+      "out/worker/**",
+      "out/voice/**",
+      "out/preload/**",
+      "out/renderer/**",
+      "!**/*.map",
+      "!node_modules/three/**",
+      "!node_modules/openai/**",
+      "!node_modules/**/*.{md,markdown,ts,mts,cts}",
+      "node_modules/**/LICENSE*"
+    ],
+    "asarUnpack": [
+      "node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/**",
+      "node_modules/@esbuild/**",
+      "node_modules/esbuild/**",
+      "node_modules/sherpa-onnx-node/**",
+      "node_modules/sherpa-onnx-win-x64/**"
+    ],
+    "extraResources": [
+      {
+        "from": "out/game-kit",
+        "to": "bundle/game-kit"
+      },
+      {
+        "from": "out/vendor",
+        "to": "bundle/vendor"
+      },
+      {
+        "from": "out/fixtures",
+        "to": "bundle/fixtures"
+      },
+      {
+        "from": "out/recipes",
+        "to": "bundle/recipes"
+      },
+      {
+        "from": "out/native",
+        "to": "bundle/native",
+        "filter": [
+          "*.exe"
+        ]
+      },
+      {
+        "from": "dist/stage/speech",
+        "to": "speech"
+      },
+      {
+        "from": "packaging/THIRD-PARTY.txt",
+        "to": "THIRD-PARTY.txt"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "packaging/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": false,
+      "createDesktopShortcut": "always",
+      "shortcutName": "Game Workshop",
+      "artifactName": "Game-Workshop-Setup-${version}.exe"
+    },
+    "publish": null
   }
 }

@@ -86,3 +86,15 @@ GAME-KIT.md plus the authoring prompt tell the builder to start from the art kit
 `fixtures/games/kit-gallery` (`node scripts/capture.mjs <out> fixtures/games/kit-gallery`);
 frames in `docs/kit/`. Smoke gained "kit starter builds and passes host verification" (40/40).
 Not yet checked with a live Claude build.
+
+## Phase 7. Windows installer — built 2026-11-29
+
+`npm run dist` makes `dist/Game-Workshop-Setup-1.0.0.exe` (662 MB, unsigned, per-user NSIS): app,
+unmodified Claude Agent SDK runtime, whisper base.en, Kokoro voice, and Microsoft's C++ runtime DLLs
+(whisper.cpp needs them and a fresh PC may not have them). `npm run dist:test` runs the smoke story
+inside the packaged app with throwaway data and a bare PATH: 41/41, including starting the real
+Claude runtime with an invalid key and reaching the sign-in refusal. The archive test of the
+installer passes and it holds no keys, databases or family paths. `--smoke` and `--capture` now only
+run on throwaway data (`GW_DATA_DIR`). If whisper cannot start, listening falls back to Windows.
+
+Not done here: installing on a second computer (the parent does this first on the laptop).

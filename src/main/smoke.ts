@@ -16,13 +16,14 @@ import type { SpeechService } from './speech';
 import type { ProjectView } from '../shared/ipc';
 import { buildGame } from '../build/recipe';
 import { verifyArtifact } from './game/verifier';
+import type { SecretStore } from './secrets';
 import { GameInstance } from './game/instance';
 import { gameSession, serveDir, GAME_SCHEME } from './game/protocol';
 import { resources, appRoot } from './resources';
 import { copyTree } from '../shared/fsSafety';
 
 interface Deps {
-  store: Store; jobs: JobManager; engine: DialogueEngine; play: () => PlayController; win: () => BrowserWindow; settings: SettingsService; speech: SpeechService;
+  store: Store; secrets: SecretStore; jobs: JobManager; engine: DialogueEngine; play: () => PlayController; win: () => BrowserWindow; settings: SettingsService; speech: SpeechService;
   projectView: (id: string) => ProjectView | null; setCurrent: (id: string) => void;
 }
 
@@ -324,6 +325,19 @@ export async function runSmoke(d: Deps): Promise<void> {
     const afterReload = await st();
     check('stable state restored on reopen', afterReload.playable === v5.number, `playable v${afterReload.playable}`);
     await shot('11-after-reopen');
+    // Packaging check (scripts/test-package.mjs): start the real Claude runtime with a deliberately
+    // invalid key. Reaching the sign-in refusal proves the SDK, its program and the worker all load.
+    if (process.env.GW_SMOKE_SDK) {
+      d.secrets.set('anthropic', 'sk-ant-api03-packaging-check-not-a-real-key-000000');
+      d.settings.update({ provider: 'anthropic' });
+      const r = d.jobs.submit({ projectId: pid, idempotencyKey: `sdk-check-${Date.now()}`, kind: 'new', brief: d.store.brief(pid)! });
+      if (!('jobId' in r)) check('Claude runtime starts', false, r.error);
+      else {
+        const done = await waitFor(() => { const j = d.store.jobs(pid).find((x) => x.id === r.jobId); return j && !['queued', 'running', 'verifying'].includes(j.status) ? j : null; }, 120000, 'Claude runtime check');
+        const logs = d.store.diagnostics(200).filter((x) => x.job_id === r.jobId).map((x) => x.message).join(' | ');
+        check('Claude runtime starts and refuses the invalid key', /auth|api key|401|invalid/i.test(`${done.error ?? ''} ${logs}`) && !/cannot find|not found|ENOENT|missing/i.test(done.error ?? ''), `${done.status}: ${done.error ?? ''} :: ${logs.slice(0, 400)}`);
+      }
+    }
     finish(0);
   } catch (e) {
     check('smoke run', false, (e as Error).stack?.slice(0, 600));

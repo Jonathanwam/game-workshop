@@ -1,4 +1,5 @@
 // Game Workshop desktop host (Electron main process).
+import './packagedEnv';
 import { app, BrowserWindow, ipcMain, dialog, shell, Menu, type IpcMainInvokeEvent, type IpcMainEvent } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,8 +27,9 @@ registerGameScheme();
 app.setAppUserModelId('com.gameworkshop.family');
 if (process.env.GW_DATA_DIR) app.setPath('userData', process.env.GW_DATA_DIR);
 
-const SMOKE = process.argv.includes('--smoke');
-const CAPTURE = process.argv.includes('--capture');
+// Tests always run on throwaway data, never on the family's own projects and settings.
+const SMOKE = process.argv.includes('--smoke') && !!process.env.GW_DATA_DIR;
+const CAPTURE = process.argv.includes('--capture') && !!process.env.GW_DATA_DIR;
 const gotLock = SMOKE || CAPTURE || app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 
@@ -502,7 +504,7 @@ app.whenReady().then(async () => {
   createWindow();
   speech.warm();
   jobs.resumeQueue();
-  if (SMOKE) { const { runSmoke } = await import('./smoke'); void runSmoke({ store, jobs, engine, play: () => play, win: () => win!, settings, speech, projectView, setCurrent: (id) => { currentProjectId = id; store.setUi('currentProject', id); } }); }
+  if (SMOKE) { const { runSmoke } = await import('./smoke'); void runSmoke({ store, secrets, jobs, engine, play: () => play, win: () => win!, settings, speech, projectView, setCurrent: (id) => { currentProjectId = id; store.setUi('currentProject', id); } }); }
 });
 
 app.on('before-quit', () => { quitting = true; jobs?.shutdown(); speech?.stop(); });
