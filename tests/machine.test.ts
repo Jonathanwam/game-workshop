@@ -6,7 +6,7 @@ import type { ProjectView } from '../src/shared/ipc';
 const project = (playable: boolean): ProjectView => ({
   id: 'p1', name: 'Zombie Dash', thumbnailRef: null,
   playable: playable ? { versionId: 'v1', number: 1, levels: ['city'], summary: '', checkpointSchema: 1 } : null,
-  previousVersion: null, job: null, lastHelper: null,
+  previousVersion: null, job: null, lastHelper: null, mode: 'basic', plan: [],
 });
 const ev = (seq: number, stage: BuildEvent['stage'], extra: Partial<BuildEvent> = {}): BuildEvent => ({ jobId: 'j1', seq, ts: seq, stage, phrase: stage, terminal: false, speak: false, ...extra });
 const base = (over: Partial<UiState> = {}): UiState => ({ ...initialState, screen: 'workshop', project: project(false), ...over });

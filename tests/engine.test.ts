@@ -143,6 +143,32 @@ describe('dialogue engine', () => {
   });
 });
 
+describe('Game Designer mode', () => {
+  it('greets with an open question and no picture choices', () => {
+    const e = engine(() => build, { mode: () => 'designer' });
+    const g = e.greeting(projectId);
+    expect(g.turn.choices).toBeUndefined();
+    expect(g.turn.spokenText).toMatch(/game designer/i);
+  });
+  it('never shows picture choices, even if the model sends some, and keeps a longer history', async () => {
+    const ask = { ...build, action: 'ask', brief: null, spokenText: 'Describe the end for me. What do you see when you get there?', choices: [{ id: 'a', label: 'Finish line', picture: '🏁', color: null }, { id: 'b', label: 'Trophy', picture: '🏆', color: null }], designFacts: [{ key: 'goal', value: 'reach the end', source: 'child' }] };
+    const e = engine(() => ask, { mode: () => 'designer' });
+    for (let i = 0; i < 14; i++) store.addTurn(projectId, i % 2 ? 'helper' : 'child', `turn ${i}`);
+    const r = await e.handle(input('I want an end'));
+    expect(r.turn.choices).toBeUndefined();
+    expect(calls[0].mode).toBe('designer');
+    expect(calls[0].history.length).toBeGreaterThan(13);
+    expect(store.facts(projectId).find((f) => f.key === 'goal')?.value).toBe('reach the end');
+  });
+  it('uses the designer instructions only in that mode', async () => {
+    const { dialogueSystem } = await import('../src/main/dialogue/prompt');
+    expect(dialogueSystem('designer')).toMatch(/Game Designer mode/);
+    expect(dialogueSystem('designer')).toMatch(/set choices to null/);
+    expect(dialogueSystem('basic')).not.toMatch(/Game Designer mode/);
+    expect(dialogueSystem('planner')).not.toMatch(/Game Designer mode/);
+  });
+});
+
 describe('brief normalization and pricing', () => {
   it('clips long brief fields at a word boundary without a dangling joiner', async () => {
     const { normalizeTurn } = await import('../src/main/dialogue/engine');

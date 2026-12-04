@@ -93,6 +93,35 @@ export function IdeaPanel() {
   );
 }
 
+// Game Designer mode: the plan so far, in the child's own words, grows as they talk.
+const PLAN_LABELS: Record<string, string> = {
+  idea: 'The idea', player: 'You control', setting: 'Where', goal: 'The goal', end: 'The end', challenge: 'The challenge',
+  fail: 'If you get hit', controls: 'Controls', difficulty: 'Getting harder', rewards: 'Rewards', look: 'The look', sound: 'Sounds', extra: 'Extra',
+};
+function planLabel(key: string): string {
+  const base = key.split('.')[0];
+  const nice = PLAN_LABELS[base] ?? base.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  return key.includes('.') ? `${nice} (${key.split('.').slice(1).join(' ')})` : nice;
+}
+export function GamePlanPanel({ plan }: { plan: { key: string; value: string }[] }) {
+  if (!plan.length) {
+    return (
+      <div className="idea">
+        <p className="idea-text">You're the game designer!</p>
+        <p className="plan-hint">Tap the microphone and describe your game. Your plan will appear here.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="plan" data-testid="game-plan">
+      <h2 className="plan-title">Our game plan</h2>
+      <ol className="plan-list">
+        {plan.map((f) => <li key={f.key}><span className="plan-key">{planLabel(f.key)}</span><span className="plan-value">{f.value}</span></li>)}
+      </ol>
+    </div>
+  );
+}
+
 export function Home({ projects, onOpen, onNew }: { projects: ProjectSummary[]; onOpen: (id: string) => void; onNew: () => void }) {
   return (
     <main className="home">

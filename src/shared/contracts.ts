@@ -60,7 +60,7 @@ export type TurnAction = z.infer<typeof TurnAction>;
 export const ConversationTurn = z.object({
   action: TurnAction,
   // Short, natural to hear. One concrete question at most.
-  spokenText: z.string().min(1).max(260),
+  spokenText: z.string().min(1).max(320),
   headline: z.string().max(32).optional(),
   choices: z.array(PictureChoice).max(3).optional(),
   designFacts: z.array(DesignFact).max(8).optional(),
@@ -253,13 +253,16 @@ export type SimInput = z.infer<typeof SimInput>;
 export const ProviderId = z.enum(['fake', 'anthropic', 'openai']);
 export type ProviderId = z.infer<typeof ProviderId>;
 
+export type ConversationMode = 'basic' | 'planner' | 'designer';
+
 export const DEFAULT_CLAUDE_MODEL = 'claude-opus-5-5';
 export const DEFAULT_OPENAI_MODEL = 'gpt-5.5';
 
 export const ParentSettings = z.object({
   provider: ProviderId.default('fake'),
   // basic: quick picture questions. planner: a game-design coach that asks thinking questions.
-  conversationMode: z.enum(['basic', 'planner']).default('basic'),
+  // designer: voice-only design interview for older kids (about 9 to 12), no picture choices.
+  conversationMode: z.enum(['basic', 'planner', 'designer']).default('basic'),
   anthropicModel: z.string().max(80).default(DEFAULT_CLAUDE_MODEL),
   openaiModel: z.string().max(80).default(DEFAULT_OPENAI_MODEL),
   openaiChildUseApproved: z.boolean().default(false),

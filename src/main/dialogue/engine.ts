@@ -1,7 +1,7 @@
 // The dialogue engine: everything between the child's words and a validated, applied turn.
 // Order: dedupe -> empty/uncertain checks -> local safety -> personal-info redaction -> limits ->
 // provider call -> schema + length + content validation -> apply (facts, brief, job) -> reply.
-import { ConversationTurn, GameBrief, type GameplaySnapshot, type PictureChoice, type PlayStats } from '../../shared/contracts';
+import { type ConversationMode, ConversationTurn, GameBrief, type GameplaySnapshot, type PictureChoice, type PlayStats } from '../../shared/contracts';
 import { checkChildContent, isEmojiPicture, redactPersonalInfo } from '../../shared/safety';
 import { estimateUsd } from '../../shared/pricing';
 import { stripNulls, HELPER_NAME, type DialogueContext } from './prompt';
@@ -38,7 +38,7 @@ export interface EngineDeps {
   submitBuild: (args: { projectId: string; idempotencyKey: string; kind: 'new' | 'revision'; brief?: GameBrief; revision?: RevisionInput }) => { jobId: string; created: boolean } | { error: string };
   activeJob: (projectId: string) => { stage: string; phrase: string } | null;
   isCurrentPlay: (playInstanceId: string) => boolean;
-  mode?: () => 'basic' | 'planner';
+  mode?: () => ConversationMode;
 }
 
 export interface RevisionInput {
@@ -55,7 +55,10 @@ export class DialogueEngine {
   constructor(private deps: EngineDeps) {}
 
   greeting(projectId: string): TurnOutcome {
-    const turn: ConversationTurn = {
+    const turn: ConversationTurn = this.mode() === 'designer' ? {
+      action: 'ask', headline: "You're the designer!",
+      spokenText: `Hi! I'm ${HELPER_NAME}, an AI helper. Today you are the game designer, and I will help you plan and build it. What kind of game should we make? Describe it with as much detail as you can.`,
+    } : {
       action: 'ask', headline: 'City or space?',
       spokenText: `Hi! I'm ${HELPER_NAME}, an AI helper. Let's make a game together! Where should it happen? A city, or space?`,
       choices: [{ id: 'city', label: 'City', picture: '🏙️', color: 'sky' }, { id: 'space', label: 'Space', picture: '🪐', color: 'night' }],
@@ -64,11 +67,14 @@ export class DialogueEngine {
     return { turnId: row.id, turn };
   }
 
+  private mode(): ConversationMode { return this.deps.mode?.() ?? 'basic'; }
+
   handle(input: ChildInput): Promise<TurnOutcome> {
     const key = `${input.projectId}:${input.requestId}`;
     const existing = this.recent.get(key);
     if (existing) return existing; // duplicate Send: same answer, no second job
-    const p = this.process(input);
+    // Game Designer mode is voice-only: picture choices never reach the screen, whatever the model sent.
+    const p = this.process(input).then((o) => (this.mode() === 'designer' && o.turn.choices ? { ...o, turn: { ...o.turn, choices: undefined } } : o));
     this.recent.set(key, p);
     if (this.recent.size > 200) this.recent.delete(this.recent.keys().next().value!);
     return p;
@@ -120,7 +126,7 @@ export class DialogueEngine {
     const lastJob = store.latestJob(input.projectId);
     const project = store.project(input.projectId)!;
     const ctx: DialogueContext = {
-      mode: this.deps.mode?.() ?? 'basic',
+      mode: this.mode(),
       afterPlay: input.afterPlay ?? null,
       projectName: project.name,
       facts: store.facts(input.projectId),
@@ -128,7 +134,7 @@ export class DialogueEngine {
       playable: playable ? { number: playable.number, levels: JSON.parse(playable.levels), summary: playable.summary } : null,
       activeJob: this.deps.activeJob(input.projectId),
       lastFailure: lastJob && lastJob.status === 'failed' ? (lastJob.error ?? 'unknown').slice(0, 120) : null,
-      history: store.recentTurns(input.projectId, 14).filter((t) => t.role !== 'system').slice(0, -1).map((t) => ({ role: t.role as 'child' | 'helper', text: t.text })),
+      history: store.recentTurns(input.projectId, this.mode() === 'designer' ? 24 : 14).filter((t) => t.role !== 'system').slice(0, -1).map((t) => ({ role: t.role as 'child' | 'helper', text: t.text })),
       snapshot,
       pickedObjectId: input.pickedObjectId ?? null,
       childText: childText || input.choice?.label || '',
@@ -185,7 +191,7 @@ export class DialogueEngine {
     if (isProposal && uncertain) {
       store.setUi(`pending:${projectId}`, { turn, snapshotId: snapshot?.snapshotId });
       const confirm: ConversationTurn = {
-        action: 'ask', headline: 'Did I get it?', spokenText: `I think you want this: ${turn.spokenText.replace(/[.!]+$/, '')}. Is that right?`.slice(0, 260),
+        action: 'ask', headline: 'Did I get it?', spokenText: `I think you want this: ${turn.spokenText.replace(/[.!]+$/, '')}. Is that right?`.slice(0, 320),
         choices: [{ id: 'yes', label: 'Yes!', picture: '👍', color: 'grass' }, { id: 'no', label: 'No', picture: '👎', color: 'berry' }],
       };
       return this.local(projectId, confirm, 'confirm');
@@ -252,7 +258,7 @@ export function normalizeTurn(raw: unknown, snapshot: GameplaySnapshot | null): 
     if (cut.length > n) cut = s.slice(0, n); // one long word: hard cut
     return cut.replace(/[\s,;:–—-]+(and|or|with|but|the|a|an|of|to|in)?$/i, '').replace(/[\s,;:–—-]+$/, '').trim() || s.slice(0, n);
   };
-  const out: Record<string, unknown> = { action: r.action, spokenText: clip(r.spokenText, 260) };
+  const out: Record<string, unknown> = { action: r.action, spokenText: clip(r.spokenText, 320) };
   if (r.headline) out.headline = clip(r.headline, 32);
   if (Array.isArray(r.choices)) {
     out.choices = r.choices.slice(0, 3).map((c: Record<string, unknown>, i: number): PictureChoice => ({

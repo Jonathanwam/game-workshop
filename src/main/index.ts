@@ -165,6 +165,8 @@ function projectView(projectId: string): ProjectView | null {
     previousVersion: prev ? { versionId: prev.id, number: prev.number } : null,
     job: jobView(projectId),
     lastHelper: lastHelperRow?.payload ? { turnId: lastHelperRow.id, turn: JSON.parse(lastHelperRow.payload) as ConversationTurn } : null,
+    mode: currentSettings().conversationMode,
+    plan: store.facts(projectId).map((f) => ({ key: f.key, value: f.value })),
   };
 }
 
@@ -242,6 +244,7 @@ function registerIpc(): void {
     };
     const out = await engine.handle(clean);
     if (out.parentNotice) addNotice(out.parentNotice);
+    if (out.turn.designFacts?.length) broadcastProject(clean.projectId); // refresh "Our game plan"
     if (out.highlightObjectId) await play.highlight(out.highlightObjectId);
     if (out.turn.action === 'resumePlay') await play.resume();
     return { turnId: out.turnId, turn: out.turn, jobId: out.jobId, highlightObjectId: out.highlightObjectId, local: out.local };

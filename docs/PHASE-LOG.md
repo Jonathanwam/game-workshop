@@ -98,3 +98,14 @@ installer passes and it holds no keys, databases or family paths. `--smoke` and 
 run on throwaway data (`GW_DATA_DIR`). If whisper cannot start, listening falls back to Windows.
 
 Not done here: installing on a second computer (the parent does this first on the laptop).
+
+## Game Designer mode — 2026-12-04
+
+A third helper style for older children (about 9 to 12), chosen in Parent Settings: a voice-only
+design interview. No picture choices (the host strips any the model sends); the helper asks for more
+detail after each answer, offers ideas only when asked, checks its understanding in design words,
+teaches the idea behind each design question (goal, end, challenge, controls, difficulty, rewards,
+look), reads the plan back and builds only after the child agrees. The plan appears on screen as
+"Our game plan" in the child's words; the model sees 24 recent turns instead of 14 in this mode.
+Automated: 51 unit tests, smoke 41/41 (keyless; the demo helper runs a short scripted interview).
+Not yet tried with the real Claude dialogue: to be checked by the parent in the app.

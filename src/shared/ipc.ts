@@ -1,5 +1,5 @@
 // Typed surface between the workshop renderer and the host (exposed by the workshop preload).
-import type { BuildEvent, ConversationTurn, JobStage, ParentSettings, ProviderId } from './contracts';
+import type { BuildEvent, ConversationMode, ConversationTurn, JobStage, ParentSettings, ProviderId } from './contracts';
 
 export interface ProjectSummary { id: string; name: string; thumbnailRef: string | null; updatedAt: number; hasPlayable: boolean }
 
@@ -11,6 +11,8 @@ export interface ProjectView {
   previousVersion: { versionId: string; number: number } | null;
   job: JobView | null; // the active job, or the most recent one when it is recent and not yet seen
   lastHelper: { turnId: string; turn: ConversationTurn } | null;
+  mode: ConversationMode;
+  plan: { key: string; value: string }[]; // design facts so far, shown as "Our game plan"
 }
 
 export interface BootState {

@@ -30,7 +30,7 @@ describe('path safety', () => {
 describe('turn validation', () => {
   it('clamps lengths, drops non-emoji pictures, and requires a revision for proposeRevision', () => {
     const t = normalizeTurn({ action: 'ask', spokenText: 'x'.repeat(400), headline: 'A very long headline that goes on and on', choices: [{ id: 'City!', label: 'City', picture: '<b>', color: null }], designFacts: null, brief: null, revision: null, highlightObjectId: null }, null)!;
-    expect(t.spokenText.length).toBeLessThanOrEqual(260);
+    expect(t.spokenText.length).toBeLessThanOrEqual(320);
     expect(t.headline!.length).toBeLessThanOrEqual(32);
     expect(t.choices![0].picture).toBe('⭐');
     expect(t.choices![0].id).toBe('city-');
@@ -88,6 +88,19 @@ describe('scripted demo dialogue', () => {
     expect(t.action).toBe('ask');
     expect(t.spokenText).toMatch(/caught you/);
     expect(t.choices?.length).toBe(3);
+  });
+  it('designer mode interviews without picture choices, then builds after the plan is confirmed', () => {
+    const base = { ...ctx('a rowboat going down a fast river', null), playable: null, mode: 'designer' as const };
+    const t1 = fakeTurn(base);
+    expect(t1.choices).toBeUndefined();
+    expect(t1.spokenText).toMatch(/goal/);
+    expect(t1.designFacts?.[0].key).toBe('idea');
+    const facts = [{ key: 'idea', value: 'rowboat', source: 'child' as const }, { key: 'goal', value: 'an end', source: 'child' as const }];
+    const t2 = fakeTurn({ ...base, childText: 'confetti and a finish line', facts });
+    expect(t2.choices).toBeUndefined();
+    expect(t2.action).toBe('ask');
+    const done = fakeTurn({ ...base, childText: 'yes', facts: [...facts, { key: 'end', value: 'confetti', source: 'child' as const }, { key: 'challenge', value: 'rocks', source: 'child' as const }] });
+    expect(done.action).toBe('proposeBuild');
   });
   it('planner mode asks a design question about the goal first', () => {
     const t = fakeTurn({ ...ctx('I want a zombie shooter', null), playable: null, mode: 'planner' });

@@ -325,6 +325,20 @@ export async function runSmoke(d: Deps): Promise<void> {
     const afterReload = await st();
     check('stable state restored on reopen', afterReload.playable === v5.number, `playable v${afterReload.playable}`);
     await shot('11-after-reopen');
+
+    // Game Designer mode: voice-only interview, no picture choices, the plan grows on screen.
+    d.settings.update({ conversationMode: 'designer' });
+    await R('window.__gwSmoke.goHome()');
+    await R('window.__gwSmoke.newProject()');
+    await waitFor(async () => { const x = await st(); return x.screen === 'workshop' && /designer/i.test(x.reply ?? '') ? x : null; }, 10000, 'designer greeting');
+    const g = await st();
+    await R(`window.__gwSmoke.say('A rowboat going down a fast river with rocks to dodge')`);
+    await idle();
+    const dz = await st();
+    await waitFor(() => R<boolean>(`!!document.querySelector('[data-testid="game-plan"]') && document.querySelector('[data-testid="game-plan"]').textContent.includes('rowboat')`), 5000, 'game plan panel');
+    check('Game Designer mode: open questions without picture choices, plan shown in the child words', !g.choices?.length && !dz.choices?.length && dz.action === 'ask', `${g.headline} / ${dz.reply}`);
+    await shot('12-designer-plan');
+    d.settings.update({ conversationMode: 'basic' });
     // Packaging check (scripts/test-package.mjs): start the real Claude runtime with a deliberately
     // invalid key. Reaching the sign-in refusal proves the SDK, its program and the worker all load.
     if (process.env.GW_SMOKE_SDK) {

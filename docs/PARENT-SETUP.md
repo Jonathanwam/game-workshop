@@ -46,7 +46,13 @@ account and never leaves this computer except to sign in to Anthropic.
 
 ## Good to know
 
-- **Helper style** (Basic or Planner), voices and speech speed are in Parent Settings.
+- **Helper style** is in Parent Settings:
+  - **Basic**: quick questions with picture choices (about 5 to 8).
+  - **Planner**: picture choices plus thinking questions about goals and challenges.
+  - **Game Designer**: voice only, for about 9 to 12. Your child describes the game out loud, the
+    helper asks for more detail and offers ideas only when asked, and the plan builds up on screen
+    in your child's own words. It reads the plan back and builds only once your child agrees.
+- Voices and speech speed are in Parent Settings too.
 - **Better listening:** the installer ships the fast speech model (base.en). The larger, slower
   small.en model is optional: run `scripts/setup-speech.ps1 -Small` from the project.
 - **Games and keys do not sync** between computers. Each computer has its own games in

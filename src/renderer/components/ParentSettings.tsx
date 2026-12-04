@@ -129,9 +129,10 @@ function ProviderTab({ v, token, update, reload, setStatus }: { v: ParentView; t
         <select value={s.conversationMode} onChange={(e) => void update({ conversationMode: e.target.value as PS['conversationMode'] })} data-testid="mode">
           <option value="basic">Basic – quick picture questions, builds fast</option>
           <option value="planner">Planner – game-design questions that make your child think and plan</option>
+          <option value="designer">Game Designer – voice-only design interview for older kids (about 9–12)</option>
         </select>
       </label>
-      <p className="hint">Both modes ask one short question at a time, read aloud. Planner mode asks about goals, challenges and why, compares ideas, recaps the plan before building, and asks testing questions after play.</p>
+      <p className="hint">Every mode asks one question at a time, read aloud. Planner mode asks about goals, challenges and why, compares ideas, recaps the plan before building, and asks testing questions after play. Game Designer mode has no picture choices: your child describes the game out loud, the helper asks for more detail and offers ideas only when asked, the plan appears on screen in your child's own words, and the build starts only after your child agrees with the plan.</p>
       <h3>AI provider</h3>
       <label>Provider for new turns and builds
         <select value={s.provider} onChange={(e) => void update({ provider: e.target.value as PS['provider'] })} data-testid="provider">

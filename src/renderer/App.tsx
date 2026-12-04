@@ -5,7 +5,7 @@ import { Recorder, MicError } from './audio/recorder';
 import { cues, speaker, audioFlags, splitSentences } from './audio/sound';
 import { Robot, type Mood } from './components/Robot';
 import { MicButton, HearAgain, ChoiceCards, HoldButton } from './components/Controls';
-import { BuildPanel, ReadyPanel, FailurePanel, IdeaPanel, Home } from './components/Panels';
+import { BuildPanel, ReadyPanel, FailurePanel, IdeaPanel, GamePlanPanel, Home } from './components/Panels';
 import { ParentSettings } from './components/ParentSettings';
 import type { PictureChoice, PlayStats } from '../shared/contracts';
 import type { BootState, ProjectSummary } from '../shared/ipc';
@@ -300,6 +300,8 @@ export function App() {
               <FailurePanel job={s.job} hasPlayable={!!s.project.playable} onRetry={retry} onPlay={() => startPlay()} />
             ) : s.project.playable ? (
               <ReadyPanel project={s.project} job={s.job} canPlay={canPlay(s)} onPlay={() => startPlay()} />
+            ) : s.project.mode === 'designer' ? (
+              <GamePlanPanel plan={s.project.plan} />
             ) : (
               <IdeaPanel />
             )}
