@@ -110,6 +110,10 @@
       {
         "from": "packaging/THIRD-PARTY.txt",
         "to": "THIRD-PARTY.txt"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
       }
     ],
     "win": {
@@ -134,5 +138,6 @@
       "artifactName": "Game-Workshop-Setup-${version}.exe"
     },
     "publish": null
-  }
+  },
+  "license": "MIT"
 }

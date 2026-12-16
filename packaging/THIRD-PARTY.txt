@@ -1,4 +1,5 @@
-Game Workshop includes these third-party components, each under its own licence.
+Game Workshop itself is MIT licensed (LICENSE.txt). It includes these third-party components,
+each under its own licence (not covered by the MIT license).
 
 Electron (MIT) and Chromium: see LICENSE.electron.txt and LICENSES.chromium.html beside the app.
 React, Vite output, zod, esbuild, Anthropic SDK, MCP SDK (MIT): licence texts inside the app package.

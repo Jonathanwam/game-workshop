@@ -77,3 +77,9 @@ npm run dist:test      # the whole smoke story inside the packaged app
 runtime DLLs). Third-party components and their licences: [packaging/THIRD-PARTY.txt](packaging/THIRD-PARTY.txt).
 The installer includes Anthropic's Claude Agent SDK runtime unmodified; it is used under Anthropic's
 [terms](https://code.claude.com/docs/en/legal-and-compliance), and every user signs in with their own API key.
+
+## License
+
+MIT for Game Workshop's own code: see [LICENSE](LICENSE). Bundled third-party components keep their
+own licences ([packaging/THIRD-PARTY.txt](packaging/THIRD-PARTY.txt)); in particular, the Claude Agent
+SDK runtime is Anthropic's software and is not covered by the MIT license.
