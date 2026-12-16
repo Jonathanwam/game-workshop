@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Robot } from './Robot';
 import type { JobView, ProjectSummary, ProjectView } from '../../shared/ipc';
+import type { Inspiration, InspirationCard } from '../../shared/contracts';
 
 function usePreview(ref: string | null | undefined): string | null {
   const [url, setUrl] = useState<string | null>(null);
@@ -90,6 +91,39 @@ export function IdeaPanel() {
       </div>
       <p className="idea-text">Tell me your game idea!</p>
     </div>
+  );
+}
+
+// Game Designer mode: real games to compare, each with a picture from Wikipedia.
+export function InspirationPanel({ inspiration }: { inspiration: Inspiration }) {
+  return (
+    <div className="inspire" data-testid="inspiration">
+      <h2 className="inspire-title">{inspiration.title}</h2>
+      <div className="inspire-cards">
+        {inspiration.cards.map((c) => <InspirationCardView key={c.game} card={c} />)}
+      </div>
+      <p className="inspire-note">Designers borrow ideas from other games, then make them their own. Pictures: Wikipedia.</p>
+    </div>
+  );
+}
+
+function InspirationCardView({ card }: { card: InspirationCard }) {
+  const [img, setImg] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    setImg(undefined);
+    void api().inspireImage(card.game).then((r) => { if (live) setImg(r?.dataUrl ?? null); }).catch(() => { if (live) setImg(null); });
+    return () => { live = false; };
+  }, [card.game]);
+  return (
+    <figure className="inspire-card">
+      <div className="inspire-pic">{img ? <img src={img} alt={card.game} /> : <span aria-hidden>{img === undefined ? '…' : '🎮'}</span>}</div>
+      <figcaption>
+        {card.style && <span className="inspire-style">{card.style}</span>}
+        <strong>{card.game}</strong>
+        <span>{card.caption}</span>
+      </figcaption>
+    </figure>
   );
 }
 

@@ -1,7 +1,8 @@
 // The dialogue engine: everything between the child's words and a validated, applied turn.
 // Order: dedupe -> empty/uncertain checks -> local safety -> personal-info redaction -> limits ->
 // provider call -> schema + length + content validation -> apply (facts, brief, job) -> reply.
-import { type ConversationMode, ConversationTurn, GameBrief, type GameplaySnapshot, type PictureChoice, type PlayStats } from '../../shared/contracts';
+import { type ConversationMode, ConversationTurn, Inspiration, GameBrief, type GameplaySnapshot, type PictureChoice, type PlayStats } from '../../shared/contracts';
+import { isMatureGame } from '../inspiration';
 import { checkChildContent, isEmojiPicture, redactPersonalInfo } from '../../shared/safety';
 import { estimateUsd } from '../../shared/pricing';
 import { stripNulls, HELPER_NAME, type DialogueContext } from './prompt';
@@ -57,10 +58,10 @@ export class DialogueEngine {
   greeting(projectId: string): TurnOutcome {
     const turn: ConversationTurn = this.mode() === 'designer' ? {
       action: 'ask', headline: "You're the designer!",
-      spokenText: `Hi! I'm ${HELPER_NAME}, an AI helper. Today you are the game designer, and I will help you plan and build it. What kind of game should we make? Describe it with as much detail as you can.`,
+      spokenText: `Hi! I'm ${HELPER_NAME}. Today you are the game designer, and I will help you plan and build it. What kind of game should we make? Describe it with as much detail as you can.`,
     } : {
       action: 'ask', headline: 'City or space?',
-      spokenText: `Hi! I'm ${HELPER_NAME}, an AI helper. Let's make a game together! Where should it happen? A city, or space?`,
+      spokenText: `Hi! I'm ${HELPER_NAME}. Let's make a game together! Where should it happen? A city, or space?`,
       choices: [{ id: 'city', label: 'City', picture: '🏙️', color: 'sky' }, { id: 'space', label: 'Space', picture: '🪐', color: 'night' }],
     };
     const row = this.deps.store.addTurn(projectId, 'helper', turn.spokenText, turn);
@@ -74,7 +75,13 @@ export class DialogueEngine {
     const existing = this.recent.get(key);
     if (existing) return existing; // duplicate Send: same answer, no second job
     // Game Designer mode is voice-only: picture choices never reach the screen, whatever the model sent.
-    const p = this.process(input).then((o) => (this.mode() === 'designer' && o.turn.choices ? { ...o, turn: { ...o.turn, choices: undefined } } : o));
+    // Inspiration cards belong to Game Designer mode only.
+    const p = this.process(input).then((o) => {
+      const designer = this.mode() === 'designer';
+      if (designer && o.turn.choices) return { ...o, turn: { ...o.turn, choices: undefined } };
+      if (!designer && o.turn.inspiration) return { ...o, turn: { ...o.turn, inspiration: undefined } };
+      return o;
+    });
     this.recent.set(key, p);
     if (this.recent.size > 200) this.recent.delete(this.recent.keys().next().value!);
     return p;
@@ -294,6 +301,14 @@ export function normalizeTurn(raw: unknown, snapshot: GameplaySnapshot | null): 
     if (rv.change) out.revision = { change: clip(rv.change, 400), targetObjectId: clip(rv.targetObjectId, 64), expectCanPass: rv.expectCanPass === true };
   }
   if (r.highlightObjectId && snapshot) out.highlightObjectId = clip(r.highlightObjectId, 64);
+  if (r.inspiration && typeof r.inspiration === 'object') {
+    const ins = r.inspiration as Record<string, unknown>;
+    const cards = (Array.isArray(ins.cards) ? ins.cards : []).slice(0, 3)
+      .map((c: Record<string, unknown>) => ({ game: clip(c.game, 60) ?? '', caption: clip(c.caption, 140) ?? '', style: clip(c.style, 40) || undefined }))
+      .filter((c) => c.game && c.caption && !isMatureGame(c.game));
+    const parsedIns = Inspiration.safeParse({ kind: ins.kind === 'styles' ? 'styles' : 'compare', title: clip(ins.title, 40) || 'Ideas', cards });
+    if (parsedIns.success) out.inspiration = parsedIns.data;
+  }
   const parsed = ConversationTurn.safeParse(out);
   if (!parsed.success) return null;
   const t = parsed.data;
@@ -306,5 +321,6 @@ export function turnIsSafe(t: ConversationTurn): boolean {
   const texts = [t.spokenText, t.headline ?? '', ...(t.choices ?? []).map((c) => c.label), ...(t.designFacts ?? []).map((f) => f.value)];
   if (t.brief) texts.push(JSON.stringify(t.brief));
   if (t.revision) texts.push(t.revision.change);
+  for (const c of t.inspiration?.cards ?? []) texts.push(c.game, c.caption, c.style ?? '');
   return texts.every((x) => checkChildContent(x).ok);
 }

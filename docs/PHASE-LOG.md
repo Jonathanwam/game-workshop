@@ -109,3 +109,19 @@ look), reads the plan back and builds only after the child agrees. The plan appe
 "Our game plan" in the child's words; the model sees 24 recent turns instead of 14 in this mode.
 Automated: 51 unit tests, smoke 41/41 (keyless; the demo helper runs a short scripted interview).
 Not yet tried with the real Claude dialogue: to be checked by the parent in the app.
+
+## 1.1.0 — 2026-12-16
+
+- Game Designer mode shows inspiration cards: two or three real, all-ages games to compare a
+  mechanic or an art style, each with a picture from English Wikipedia. The model names the games;
+  the host finds the article, prefers a gameplay screenshot, falls back only to the article's main
+  image (never other files, which can be photos of people), downloads only from Wikimedia image
+  hosts, blocks a list of mature games, caches results, and does not cache rate-limit errors. Only
+  the game's name is sent. Parents can turn the pictures off. Checked live on 8 titles: 6 pictures
+  (4 gameplay screenshots, 2 covers), 1 not found, 1 mature title blocked.
+- Recording limit 20 s -> 30 s, with a countdown and a draining bar on the button.
+- Greetings no longer say "an AI helper" aloud; a small "AI helper" tag under the robot keeps
+  the AI disclosure on screen.
+- README rewritten for a public repository.
+
+Automated: 58 unit tests, smoke 43/43.

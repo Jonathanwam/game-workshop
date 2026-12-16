@@ -160,10 +160,19 @@ describe('Game Designer mode', () => {
     expect(calls[0].history.length).toBeGreaterThan(13);
     expect(store.facts(projectId).find((f) => f.key === 'goal')?.value).toBe('reach the end');
   });
+  it('keeps inspiration cards in Game Designer mode, drops mature games, and strips them in other modes', async () => {
+    const turn = { ...build, action: 'ask', brief: null, spokenText: 'Should your boost work like in Rocket League, or like in Mario Kart 8?', inspiration: { kind: 'compare', title: 'Rocket boosts', cards: [{ game: 'Rocket League', caption: 'Boost lets cars fly into the air', style: null }, { game: 'Mario Kart 8', caption: 'Mushrooms give a short speed burst', style: null }, { game: 'Grand Theft Auto V', caption: 'no', style: null }] } };
+    const d = await engine(() => turn, { mode: () => 'designer' }).handle(input('a rocket car'));
+    expect(d.turn.inspiration?.cards.map((c) => c.game)).toEqual(['Rocket League', 'Mario Kart 8']);
+    const b = await engine(() => turn, { mode: () => 'basic' }).handle({ ...input('a rocket car'), requestId: 'other' });
+    expect(b.turn.inspiration).toBeUndefined();
+  });
   it('uses the designer instructions only in that mode', async () => {
     const { dialogueSystem } = await import('../src/main/dialogue/prompt');
     expect(dialogueSystem('designer')).toMatch(/Game Designer mode/);
     expect(dialogueSystem('designer')).toMatch(/set choices to null/);
+    expect(dialogueSystem('designer')).toMatch(/Inspiration cards/);
+    expect(dialogueSystem('basic')).not.toMatch(/Inspiration cards/);
     expect(dialogueSystem('basic')).not.toMatch(/Game Designer mode/);
     expect(dialogueSystem('planner')).not.toMatch(/Game Designer mode/);
   });

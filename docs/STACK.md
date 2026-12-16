@@ -1,6 +1,6 @@
 # Stack and Windows prerequisites
 
-Recorded in Phase 0 (2026-11-24) on the family PC: Windows 11 Home 10.0.26200, AMD Ryzen 5 3600,
+Recorded in Phase 0 (2026-11-24) on the development PC: Windows 11 Home 10.0.26200, AMD Ryzen 5 3600,
 32 GB RAM, RTX 3060 Ti.
 
 ## Pinned versions

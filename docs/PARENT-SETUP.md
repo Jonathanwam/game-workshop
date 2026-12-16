@@ -39,10 +39,9 @@ account and never leaves this computer except to sign in to Anthropic.
   are sent to Anthropic. The app removes obvious personal details, but remind children not to say
   their full name, address, school or phone number.
 - The app has extra safety rules and filters. No filter is perfect, so look in now and then.
-- Anyone giving this to other people's children needs to follow Anthropic's guidelines for products
-  used by minors:
+- Anyone making this available to other people's children needs to follow Anthropic's guidelines
+  for products used by minors:
   https://support.claude.com/en/articles/9307344-responsible-use-of-anthropic-s-models-guidelines-for-organizations-serving-minors
-  This build is for close family only.
 
 ## Good to know
 
@@ -52,6 +51,10 @@ account and never leaves this computer except to sign in to Anthropic.
   - **Game Designer**: voice only, for about 9 to 12. Your child describes the game out loud, the
     helper asks for more detail and offers ideas only when asked, and the plan builds up on screen
     in your child's own words. It reads the plan back and builds only once your child agrees.
+    Now and then it shows two or three real, all-ages games to compare ideas or art styles, with a
+    picture of each from Wikipedia (only the game's name is sent). You can turn the pictures off in
+    Parent Settings.
+- Each recording can be up to 30 seconds; a bar and a countdown show the time left.
 - Voices and speech speed are in Parent Settings too.
 - **Better listening:** the installer ships the fast speech model (base.en). The larger, slower
   small.en model is optional: run `scripts/setup-speech.ps1 -Small` from the project.

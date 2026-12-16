@@ -5,13 +5,13 @@ import { Recorder, MicError } from './audio/recorder';
 import { cues, speaker, audioFlags, splitSentences } from './audio/sound';
 import { Robot, type Mood } from './components/Robot';
 import { MicButton, HearAgain, ChoiceCards, HoldButton } from './components/Controls';
-import { BuildPanel, ReadyPanel, FailurePanel, IdeaPanel, GamePlanPanel, Home } from './components/Panels';
+import { BuildPanel, ReadyPanel, FailurePanel, IdeaPanel, GamePlanPanel, InspirationPanel, Home } from './components/Panels';
 import { ParentSettings } from './components/ParentSettings';
 import type { PictureChoice, PlayStats } from '../shared/contracts';
 import type { BootState, ProjectSummary } from '../shared/ipc';
 
 const SESSION = Math.random().toString(36).slice(2, 8);
-const MAX_RECORD_MS = 20000;
+const MAX_RECORD_MS = 30000; // one recording, then it sends by itself (the host accepts up to 40 s)
 const SMOKE_MODE = new URLSearchParams(location.search).has('smoke');
 
 export function App() {
@@ -272,14 +272,17 @@ export function App() {
         <main className="workshop">
           <section className="talk-panel" aria-live="polite">
             <div className="talk-head">
-              <Robot mood={mood} size={170} />
+              <div className="helper-id">
+                <Robot mood={mood} size={170} />
+                <span className="ai-tag" data-testid="ai-tag">AI helper</span>
+              </div>
               <h1 className="headline" data-testid="headline">{headline}</h1>
             </div>
             {s.heard && s.voice === 'thinking' && <p className="heard">“{s.heard}”</p>}
             <p className="reply" data-testid="reply">{bodyText}</p>
             <div className="talk-actions">
               <HearAgain onTap={() => { if (s.voice === 'speaking') speaker.stop(); else if (turn) void hearAgain(turn.spokenText); }} disabled={!turn || s.voice === 'listening' || s.voice === 'thinking'} />
-              <MicButton voice={s.voice} onTap={onMic} level={level} label={s.project.playable && !building ? 'Change something' : undefined} />
+              <MicButton voice={s.voice} onTap={onMic} level={level} limitMs={MAX_RECORD_MS} label={s.project.playable && !building ? 'Change something' : undefined} />
               {boot?.typedInputAllowed && (
                 <form className="typed" onSubmit={(e) => { e.preventDefault(); onTyped(); }}>
                   <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type instead (test mode)" aria-label="Type a message (test mode)" data-testid="typed" />
@@ -298,6 +301,8 @@ export function App() {
               <BuildPanel job={s.job} />
             ) : s.job && s.job.canRetry ? (
               <FailurePanel job={s.job} hasPlayable={!!s.project.playable} onRetry={retry} onPlay={() => startPlay()} />
+            ) : turn?.inspiration ? (
+              <InspirationPanel inspiration={turn.inspiration} />
             ) : s.project.playable ? (
               <ReadyPanel project={s.project} job={s.job} canPlay={canPlay(s)} onPlay={() => startPlay()} />
             ) : s.project.mode === 'designer' ? (
@@ -365,7 +370,7 @@ function PlayScreen({ s, level, onMic, onKeepPlaying, onBack, onChoice, onHear, 
         {talking && s.play.picked && <p className="picked">👉 {s.play.picked.label ?? 'that one'}</p>}
         {newVersion && <button className="primary big" onClick={onTryChange} data-testid="try-change">▶ Try the change</button>}
         <HearAgain onTap={onHear} disabled={!turn || s.voice === 'listening' || busy} compact />
-        <MicButton voice={s.voice} onTap={onMic} level={level} compact />
+        <MicButton voice={s.voice} onTap={onMic} level={level} limitMs={MAX_RECORD_MS} compact />
         <div className="play-links">
           {talking && <button className="link" onClick={onKeepPlaying} disabled={busy} data-testid="keep-playing">▶ Keep playing</button>}
           {talking && <button className="link" onClick={() => onPickMode(true)} disabled={busy}>👆 Tap the thing</button>}

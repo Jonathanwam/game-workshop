@@ -76,7 +76,11 @@ export function fakeTurn(c: DialogueContext): Partial<ConversationTurn> {
     const just = has(t, 'just build', 'you pick');
     if (!just && !facts.has('idea')) return { action: 'ask', headline: "Let's plan it!", spokenText: "Okay, let's plan this out. A game needs a goal. Is it about reaching an end, or about lasting as long as you can before you get caught?", designFacts: [{ key: 'idea', value: c.childText.slice(0, 160) || 'a new game', source: 'child' }] };
     if (!just && !facts.has('goal')) return { action: 'ask', headline: 'The goal', spokenText: 'Describe the end for me. What do you see when you get there? I can give you some ideas if you would like.', designFacts: [{ key: 'goal', value: c.childText.slice(0, 160), source: 'child' }] };
-    if (!just && !facts.has('end')) return { action: 'ask', headline: 'The challenge', spokenText: 'Great finish! Now the challenge: what tries to stop you, and what happens when it gets you?', designFacts: [{ key: 'end', value: c.childText.slice(0, 160), source: 'child' }] };
+    if (!just && !facts.has('end')) return {
+      action: 'ask', headline: 'The challenge', spokenText: 'Great finish! Designers look at other games for ideas. In one game you switch between three lanes; in another you hop forward one step at a time. How should your player dodge things?',
+      designFacts: [{ key: 'end', value: c.childText.slice(0, 160), source: 'child' }],
+      inspiration: { kind: 'compare', title: 'Ways to dodge', cards: [{ game: 'Subway Surfers', caption: 'You switch between three lanes and jump over trains' }, { game: 'Crossy Road', caption: 'You hop forward one step at a time and dodge cars' }] },
+    };
     if (!just && !facts.has('challenge')) return { action: 'ask', headline: 'Our plan', spokenText: 'Here is our plan: you run through the city to a glowing finish pad while fast and slow zombies try to catch you, and you lose a heart if they do. Did I get it right?', designFacts: [{ key: 'challenge', value: c.childText.slice(0, 160), source: 'child' }] };
     return { action: 'proposeBuild', headline: "Let's build!", spokenText: 'Great design! I will build it now. Watch it come together.', brief: ZOMBIE_BRIEF };
   }

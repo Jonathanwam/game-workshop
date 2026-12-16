@@ -31,6 +31,7 @@ const api = {
     focus: () => invoke('play.focus'),
   },
   preview: (ref: string) => invoke('preview', ref),
+  inspireImage: (game: string) => invoke('inspire.image', game),
   parent: {
     status: () => invoke('parent.status'),
     unlock: (pin: string) => invoke('parent.unlock', pin),

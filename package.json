@@ -1,7 +1,7 @@
 {
   "name": "game-workshop",
   "productName": "Game Workshop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A family desktop app for making original games by talking to an AI.",
   "main": "out/main/index.js",
@@ -48,11 +48,11 @@
   "overrides": {
     "sherpa-onnx-win-x64": "1.13.8"
   },
-  "author": "Game Workshop family project",
+  "author": "Game Workshop",
   "build": {
     "appId": "com.gameworkshop.family",
     "productName": "Game Workshop",
-    "copyright": "Private family release",
+    "copyright": "Game Workshop",
     "directories": {
       "output": "dist",
       "buildResources": "packaging"

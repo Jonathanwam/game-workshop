@@ -57,6 +57,12 @@ export type RevisionRequest = z.infer<typeof RevisionRequest>;
 export const TurnAction = z.enum(['ask', 'reply', 'proposeBuild', 'proposeRevision', 'offerPlay', 'resumePlay']);
 export type TurnAction = z.infer<typeof TurnAction>;
 
+// Game Designer mode: two or three real games shown with a picture, to compare ideas or art styles.
+export const InspirationCard = z.object({ game: z.string().min(1).max(60), caption: z.string().min(1).max(140), style: z.string().max(40).optional() });
+export type InspirationCard = z.infer<typeof InspirationCard>;
+export const Inspiration = z.object({ kind: z.enum(['compare', 'styles']), title: z.string().min(1).max(40), cards: z.array(InspirationCard).min(2).max(3) });
+export type Inspiration = z.infer<typeof Inspiration>;
+
 export const ConversationTurn = z.object({
   action: TurnAction,
   // Short, natural to hear. One concrete question at most.
@@ -67,6 +73,7 @@ export const ConversationTurn = z.object({
   brief: GameBrief.optional(),
   revision: z.object({ change: z.string().min(1).max(400), targetObjectId: z.string().max(64).optional(), expectCanPass: z.boolean().optional() }).optional(),
   highlightObjectId: z.string().max(64).optional(),
+  inspiration: Inspiration.optional(),
 });
 export type ConversationTurn = z.infer<typeof ConversationTurn>;
 
@@ -286,6 +293,8 @@ export const ParentSettings = z.object({
   }).default({ buildMinutes: 25, buildTurns: 120, dailyRequests: 400, monthlySpendUsd: 60, dailyPlayMinutes: 0 }),
   globalInstructions: z.string().max(8000).default(''),
   closeToTaskbar: z.boolean().default(true),
+  // Game Designer mode: show pictures of real games (from Wikipedia) on inspiration cards.
+  inspirationImages: z.boolean().default(true),
 });
 export type ParentSettings = z.infer<typeof ParentSettings>;
 

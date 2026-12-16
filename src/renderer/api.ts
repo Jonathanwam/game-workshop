@@ -16,6 +16,7 @@ export interface WorkshopApi {
     resume(): Promise<void>; close(): Promise<PlayStats | null>; highlight(id: string | null): Promise<void>; pickMode(on: boolean): Promise<void>; focus(): Promise<void>;
   };
   preview(ref: string): Promise<string | null>;
+  inspireImage(game: string): Promise<{ dataUrl: string; page: string; kind: 'screenshot' | 'cover' } | null>;
   parent: {
     status(): Promise<{ pinSet: boolean }>;
     unlock(pin: string): Promise<{ ok: boolean; token?: string; retryInSeconds?: number }>;

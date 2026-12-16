@@ -4,8 +4,9 @@ import type { Voice } from '../state/machine';
 
 // The one big voice button. It stays in the same place through every state: mic -> send ->
 // thinking dots -> mic. Label and icon change, so the state is clear without reading.
-export function MicButton({ voice, onTap, level, compact, label }: { voice: Voice; onTap: () => void; level: number; compact?: boolean; label?: string }) {
+export function MicButton({ voice, onTap, level, compact, label, limitMs }: { voice: Voice; onTap: () => void; level: number; compact?: boolean; label?: string; limitMs?: number }) {
   const busy = voice === 'sending' || voice === 'thinking';
+  const left = useCountdown(voice === 'listening', limitMs ?? 0);
   const text = voice === 'listening' ? 'Tap to send' : busy ? 'Thinking…' : label ?? 'Tap to talk';
   return (
     <button
@@ -21,8 +22,27 @@ export function MicButton({ voice, onTap, level, compact, label }: { voice: Voic
       </span>
       <span className="mic-label">{text}</span>
       {voice === 'listening' && <Wave level={level} />}
+      {voice === 'listening' && limitMs ? (
+        <>
+          <span className={`mic-time ${left <= 5 ? 'mic-time-low' : ''}`} aria-label={`${left} seconds left`} data-testid="mic-time">{left}</span>
+          <span className="mic-bar" aria-hidden><i style={{ animationDuration: `${limitMs}ms` }} /></span>
+        </>
+      ) : null}
     </button>
   );
+}
+
+// Whole seconds left while recording; the bar under the button drains over the same time.
+function useCountdown(active: boolean, ms: number): number {
+  const [left, setLeft] = useState(Math.ceil(ms / 1000));
+  useEffect(() => {
+    if (!active || !ms) return;
+    const start = Date.now();
+    setLeft(Math.ceil(ms / 1000));
+    const id = window.setInterval(() => setLeft(Math.max(0, Math.ceil((ms - (Date.now() - start)) / 1000))), 200);
+    return () => window.clearInterval(id);
+  }, [active, ms]);
+  return left;
 }
 
 export function Wave({ level }: { level: number }) {

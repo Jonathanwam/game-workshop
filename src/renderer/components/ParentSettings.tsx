@@ -132,6 +132,8 @@ function ProviderTab({ v, token, update, reload, setStatus }: { v: ParentView; t
           <option value="designer">Game Designer – voice-only design interview for older kids (about 9–12)</option>
         </select>
       </label>
+      <label className="check"><input type="checkbox" checked={s.inspirationImages} onChange={(e) => void update({ inspirationImages: e.target.checked })} data-testid="inspiration-images" /> Game Designer mode: show pictures of real games for inspiration (fetched from Wikipedia; only the game's name is sent)
+      </label>
       <p className="hint">Every mode asks one question at a time, read aloud. Planner mode asks about goals, challenges and why, compares ideas, recaps the plan before building, and asks testing questions after play. Game Designer mode has no picture choices: your child describes the game out loud, the helper asks for more detail and offers ideas only when asked, the plan appears on screen in your child's own words, and the build starts only after your child agrees with the plan.</p>
       <h3>AI provider</h3>
       <label>Provider for new turns and builds

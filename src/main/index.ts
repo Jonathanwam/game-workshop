@@ -22,6 +22,7 @@ import { buildGame } from '../build/recipe';
 import { verifyArtifact } from './game/verifier';
 import { copyTree, makeReadOnly, walkFiles } from '../shared/fsSafety';
 import { newId } from './store';
+import { InspirationImages } from './inspiration';
 
 registerGameScheme();
 app.setAppUserModelId('com.gameworkshop.family');
@@ -46,6 +47,7 @@ const notices: string[] = [];
 let currentProjectId: string | null = null;
 let lastSnapshot: SnapshotSummary | null = null;
 let installId = '';
+let inspiration: InspirationImages;
 
 const APP_RULES = `Application controls (fixed): The audience is a seven-year-old child. Never produce sexual or romantic content, gore, realistic weapons detail, hateful content, or anything that asks for personal information. Make only original content (no existing games, characters, brands, or logos). Keep the game runnable offline with no network access. Use only the provided tools.`;
 
@@ -280,6 +282,14 @@ function registerIpc(): void {
   handle('play.pickMode', (on: boolean) => play.setPickMode(!!on));
   handle('play.focus', () => play.focus());
 
+  // Inspiration card pictures (Game Designer mode), from Wikipedia. Off in tests and when the
+  // parent turns them off; the request carries only the game title.
+  handle('inspire.image', async (game: string) => {
+    if (typeof game !== 'string' || !game.trim() || game.length > 60) return null;
+    if (process.env.GW_FORCE_FAKE === '1' || !currentSettings().inspirationImages) return null;
+    return inspiration.image(game);
+  });
+
   handle('preview', (ref: string) => {
     if (!/^[A-Za-z0-9_-]{1,120}$/.test(ref)) return null;
     for (const ext of ['jpg', 'png']) {
@@ -486,6 +496,7 @@ app.whenReady().then(async () => {
   installId = store.getSetting<string>('installId') ?? (() => { const id = crypto.randomBytes(16).toString('hex'); store.setSetting('installId', id); return id; })();
   secrets = new SecretStore(path.join(root, 'secrets.json'));
   settings = new SettingsService(store);
+  inspiration = new InspirationImages(path.join(root, 'inspiration'));
   if (process.env.GW_FORCE_FAKE === '1') settings.update({ provider: 'fake' });
   fs.rmSync(path.join(root, 'tmp-audio'), { recursive: true, force: true });
   const interrupted = store.markInterruptedOnStartup();

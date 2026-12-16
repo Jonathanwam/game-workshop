@@ -336,8 +336,21 @@ export async function runSmoke(d: Deps): Promise<void> {
     await idle();
     const dz = await st();
     await waitFor(() => R<boolean>(`!!document.querySelector('[data-testid="game-plan"]') && document.querySelector('[data-testid="game-plan"]').textContent.includes('rowboat')`), 5000, 'game plan panel');
-    check('Game Designer mode: open questions without picture choices, plan shown in the child words', !g.choices?.length && !dz.choices?.length && dz.action === 'ask', `${g.headline} / ${dz.reply}`);
+    check('Game Designer mode: open questions without picture choices, plan shown in the child words', !g.choices?.length && !dz.choices?.length && dz.action === 'ask' && !/AI helper/.test(g.reply ?? ''), `${g.headline} / ${dz.reply}`);
     await shot('12-designer-plan');
+    await R(`window.__gwSmoke.say('Reaching the end')`);
+    await idle();
+    await R(`window.__gwSmoke.say('Confetti and a finish line')`);
+    await idle();
+    const cards = await waitFor(() => R<string[] | null>(`(() => { const p = document.querySelector('[data-testid="inspiration"]'); return p ? [...p.querySelectorAll('.inspire-card strong')].map((x) => x.textContent) : null; })()`), 5000, 'inspiration cards');
+    const tag = await R<boolean>(`!!document.querySelector('[data-testid="ai-tag"]')`);
+    check('Game Designer mode: inspiration cards compare real games; the AI helper tag is shown', cards.length === 2 && cards.includes('Subway Surfers') && tag, cards.join(', '));
+    await shot('13-designer-inspiration');
+    // Recording shows seconds left and a draining bar.
+    await R(`window.__gwSmoke.dispatch({ type: 'MIC_TAP' })`);
+    const timer = await waitFor(() => R<string | null>(`(() => { const t = document.querySelector('[data-testid="mic-time"]'); return t && document.querySelector('.mic-bar i') ? t.textContent : null; })()`), 4000, 'recording countdown').catch(() => null);
+    check('recording shows a countdown and a draining bar (30 s)', timer === '30' || timer === '29', `shows ${timer}`);
+    await R(`window.__gwSmoke.dispatch({ type: 'NOTHING_HEARD' })`);
     d.settings.update({ conversationMode: 'basic' });
     // Packaging check (scripts/test-package.mjs): start the real Claude runtime with a deliberately
     // invalid key. Reaching the sign-in refusal proves the SDK, its program and the worker all load.
